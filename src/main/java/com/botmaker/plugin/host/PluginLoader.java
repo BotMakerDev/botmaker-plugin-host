@@ -80,12 +80,14 @@ import java.util.Set;
 public final class PluginLoader implements Closeable {
 
     /**
-     * Namespaces the parent answers first. The contract is here for the identity reason above; the platform
-     * three are here because a child copy of {@code java.**} is either impossible or a disaster, and because
-     * a plugin bundling its own JavaFX would otherwise get a second toolkit in a process that has one.
+     * Namespaces the parent answers first. The contract is here for the identity reason above, and bot-api
+     * ({@code com.botmaker.bot.}, 2026-11-29), which the contract depends on and whose {@code @Param} and
+     * {@code Pool} a plugin reads off a bot, for the same one; the platform three are here because a child copy of
+     * {@code java.**} is either impossible or a disaster, and because a plugin bundling its own JavaFX would
+     * otherwise get a second toolkit in a process that has one.
      */
     private static final List<String> PARENT_FIRST =
-            List.of("com.botmaker.plugin.api.", "java.", "javax.", "javafx.", "jdk.", "sun.");
+            List.of("com.botmaker.plugin.api.", "com.botmaker.bot.", "java.", "javax.", "javafx.", "jdk.", "sun.");
 
     private final URLClassLoader loader;
     private final List<LoadedPlugin> plugins;

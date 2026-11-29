@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `PluginLoader` answers `com.botmaker.bot.` parent-first beside the contract (2026-11-29): bot-api's `@Param`, `Pool`
+  and `Claims` are one class on both sides of the plugin boundary, as they were while the contract held them.
+
 - A run's write of a value its plugin's class of this PC lacks is refused with what to do about it: reload the
   project's plugins, or restart BotMaker's core.
 

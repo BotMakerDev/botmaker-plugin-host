@@ -27,6 +27,13 @@ jobs:
       # The plugin contract. `provided` scope here — a host declares it itself, because the parent-first arm
       # exists precisely so a contract class is ONE Class object on both sides of the boundary — but the
       # build needs it present.
+      # bot-api, which the contract depends on (2026-11-29): installed before it.
+      - name: Check out botmaker-bot-api
+        uses: actions/checkout@v7
+        with:
+          repository: BotMakerDev/botmaker-bot-api
+          path: .deps/botmaker-bot-api
+
       - name: Check out botmaker-studio-api
         uses: actions/checkout@v7
         with:
@@ -51,6 +58,7 @@ jobs:
       - name: Install botmaker-studio-api (its main -SNAPSHOT)
         run: |
           source .github/mvn-retry.sh
+          mvn_retry mvn -B -f .deps/botmaker-bot-api/pom.xml install -DskipTests
           mvn_retry mvn -B -f .deps/botmaker-studio-api/pom.xml install -DskipTests
           mvn_retry mvn -B -f .deps/botmaker-java/pom.xml install -DskipTests
 
