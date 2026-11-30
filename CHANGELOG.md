@@ -5,7 +5,7 @@ All notable changes to `botmaker-plugin-host`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `release.sh` refuses to cut a version with no section here.
 
-## [Unreleased]
+## [0.15.0] — 2026-11-30
 
 ### Changed
 
@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - A run's write of a value its plugin's class of this PC lacks is refused with what to do about it: reload the
   project's plugins, or restart BotMaker's core.
+- Built against botmaker-studio-api 0.22.0 (was 0.20.0).
+- Built against botmaker-java 0.5.0 (was 0.4.2).
 
 ## [0.14.2] — 2026-11-24
 
