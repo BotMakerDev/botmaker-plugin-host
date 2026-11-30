@@ -113,6 +113,21 @@ class PluginLoaderTest {
     }
 
     @Test
+    void a_plugin_loaded_from_a_copy_answers_its_original_jar(@TempDir Path dir) throws IOException {
+        Path classes = declare(compile(dir, contractPath(), Map.ofEntries(plugin("Good"))), "good", "p.Good");
+        Path copy = ClasspathSnapshot.of(List.of(classes), dir.resolve("cp")).getFirst();
+
+        try (PluginLoader loader = PluginLoader.open(List.of(copy.toString()))) {
+            assertNotNull(loader);
+            LoadedPlugin only = loader.plugins().getFirst();
+            assertEquals(classes.toAbsolutePath().normalize(), only.jar());
+            assertEquals(copy.toUri().toURL(),
+                    only.plugin().getClass().getProtectionDomain().getCodeSource().getLocation(),
+                    "its classes come from the copy");
+        }
+    }
+
+    @Test
     void a_plugin_whose_own_dependency_is_missing_says_which(@TempDir Path dir) throws IOException {
         // Found on 2026-08-28 by loading the archetype's skeleton with the toolkit left off the classpath:
         // resolving the class throws NoClassDefFoundError — an Error, not a RuntimeException.

@@ -218,8 +218,9 @@ public final class PluginLoader implements Closeable {
             for (Declared each : declared) {
                 String name = each.pom().pluginClass();
                 try {
-                    found.add(new LoadedPlugin(each.pom().coordinate(), each.pom().name(), each.entry(),
-                            construct(loader, each.entry(), name)));
+                    // A plugin loaded from a copy is the jar it was copied from, to whoever reads its path.
+                    found.add(new LoadedPlugin(each.pom().coordinate(), each.pom().name(),
+                            ClasspathSnapshot.origin(each.entry()), construct(loader, each.entry(), name)));
                 } catch (InvocationTargetException e) {
                     failures.add(new PluginFailure(name, e.getCause() == null ? e : e.getCause()));
                 } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {

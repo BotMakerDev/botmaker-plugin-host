@@ -16,6 +16,14 @@ contract mismatch, and a named class that is not the entry's own `public final` 
 subclass; each plugin comes back as a `LoadedPlugin` (coordinate, name, jar, instance). No services file, no
 `ServiceLoader`, nothing printed.
 
+`ClasspathSnapshot` (2026-11-30, plan `../docs/superpowers/plans/2026-11-30-core-coexistence.md` phase 3) copies a
+classpath's class folders and `-SNAPSHOT` jars for a process to run from, so a build under it leaves it whole: the
+cli and core start the core from one (`core-cp`), the core loads dev-build plugins from one (`plugin-cp`). A
+`target/classes` keeps that shape with the module's `pom.xml` beside `target`. `origin(copy)` is the path to show,
+write or compare, and `LoadedPlugin.jar()` answers it; a class's code source is the copy, so map it. Folder
+locks are POSIX locks, which closing any channel on the file drops: one channel per folder per process, and never
+open a held folder's lock. It is JDK only, as the starters call it.
+
 Beside those: `PluginLoader`; `Palettes` (2026-09-23), the host's reading of a plugin's
 palette — its hand-built `catalog()`, or every `@Palette` class found in the plugin's own jar when
 `catalog()` is the empty default; and `ContractLinks` (2026-09-28), which reads a plugin entry's

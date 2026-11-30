@@ -5,6 +5,14 @@ All notable changes to `botmaker-plugin-host`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `release.sh` refuses to cut a version with no section here.
 
+## [Unreleased]
+
+### Added
+
+- `ClasspathSnapshot` (2026-11-30): a process runs a classpath's class folders and `-SNAPSHOT` jars from a private
+  copy, so a build replacing them leaves it whole. A copy no process holds is deleted after an hour unused.
+- A plugin loaded from such a copy is the jar it was copied from: `LoadedPlugin.jar()` answers the original.
+
 ## [0.15.0] — 2026-11-30
 
 ### Changed
