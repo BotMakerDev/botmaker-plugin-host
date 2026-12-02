@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -110,6 +111,24 @@ class PluginLoaderTest {
             assertEquals(classes.toAbsolutePath().normalize(), only.jar());
             assertEquals("p.Good", only.plugin().getClass().getName());
         }
+    }
+
+    /**
+     * A closed loader no longer finds its jars' classes; were it to fall back to the host's copy, a class it had
+     * loaded and one it loads now would come from two loaders, as {@code GoogleAccount} and its nested {@code Account}
+     * did after a version move (2026-12-02: "failed to access class …GoogleAccount$Account from class …GoogleAccount").
+     */
+    @Test
+    void a_closed_loader_hands_out_none_of_the_hosts_copies(@TempDir Path dir) throws Exception {
+        Path classes = declare(compile(dir, contractPath(), Map.ofEntries(plugin("Good"))), "good", "p.Good");
+        String hostOnly = PluginLoaderTest.class.getName();
+
+        PluginLoader loader = PluginLoader.open(List.of(classes.toString()));
+        assertNotNull(loader);
+        ClassLoader classes0 = loader.classLoader();
+        assertNotNull(classes0.loadClass(hostOnly), "open, what the jars lack the host answers");
+        loader.close();
+        assertThrows(ClassNotFoundException.class, () -> classes0.loadClass("com.botmaker.plugin.host.ContractLinks"));
     }
 
     @Test

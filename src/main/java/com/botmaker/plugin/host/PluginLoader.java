@@ -7,6 +7,7 @@ import com.botmaker.plugin.api.DeclaredPlugin;
 import com.botmaker.plugin.api.StudioPlugin;
 
 import java.io.Closeable;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
 import java.net.MalformedURLException;
@@ -400,8 +401,17 @@ public final class PluginLoader implements Closeable {
     /** The inverted-delegation loader described in the class javadoc. */
     private static final class Inverted extends URLClassLoader {
 
+        /** Set by {@link #close}: from then on a class the jars hold is not found, and must not be the host's. */
+        private volatile boolean closed;
+
         Inverted(URL[] urls, ClassLoader parent) {
             super("botmaker-plugins", urls, parent);
+        }
+
+        @Override
+        public void close() throws IOException {
+            closed = true;
+            super.close();
         }
 
         @Override
@@ -419,6 +429,13 @@ public final class PluginLoader implements Closeable {
             try {
                 return findClass(name);
             } catch (ClassNotFoundException notInTheProject) {
+                // A closed loader finds none of its jars' classes: falling back would mix the host's copy of a
+                // class with the plugin's copies it loaded before, as GoogleAccount and its nested Account were
+                // after a version move (2026-12-02). Whatever still runs on it fails here, saying so.
+                if (closed) {
+                    throw new ClassNotFoundException(name + ": this plugin's loader was closed (its version moved or"
+                            + " its project closed); reopen what still uses it", notInTheProject);
+                }
                 // Everything a plugin needs that its own jars do not carry — the JDK's wider surface, and
                 // for now the libraries the host and the SDK happen to share.
                 return super.loadClass(name, false);

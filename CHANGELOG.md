@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A closed plugin loader no longer hands out the host's copy of a class** (2026-12-02, the user's report): code
+  still running on a plugin's loader after its version moved got the host's `GoogleAccount` beside the plugin's
+  nested `GoogleAccount$Account`, and failed with `failed to access class …`; it now fails with a
+  `ClassNotFoundException` saying the loader was closed.
+
 ### Added
 
 - `ClasspathSnapshot` (2026-11-30): a process runs a classpath's class folders and `-SNAPSHOT` jars from a private
