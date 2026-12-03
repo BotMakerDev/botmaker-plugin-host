@@ -48,6 +48,8 @@
         <botmaker.studioapi.version>0.22.1-SNAPSHOT</botmaker.studioapi.version>
         <!-- botmaker-java's main version, on the same terms. -->
         <botmaker.java.version>0.5.1-SNAPSHOT</botmaker.java.version>
+        <!-- bot-api's main version, on the same terms. -->
+        <botmaker.botapi.version>0.1.1-SNAPSHOT</botmaker.botapi.version>
     </properties>
 
     <repositories>
@@ -71,6 +73,13 @@
             <artifactId>botmaker-studio-api</artifactId>
             <version>${botmaker.studioapi.version}</version>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- ParamsWriter and ParamsMemory, which RunParams implements and reads. No dependency of its own. -->
+        <dependency>
+            <groupId>com.github.BotMakerDev</groupId>
+            <artifactId>botmaker-bot-api</artifactId>
+            <version>${botmaker.botapi.version}</version>
         </dependency>
 
         <!--

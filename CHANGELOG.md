@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `RunParams` (2026-12-03): the writer of a run's kept parameters and of a call's values, moved from the SDK so
+  that it is not the SDK's alone.
 - `ClasspathSnapshot` (2026-11-30): a process runs a classpath's class folders and `-SNAPSHOT` jars from a private
   copy, so a build replacing them leaves it whole. A copy no process holds is deleted after an hour unused.
 - A plugin loaded from such a copy is the jar it was copied from: `LoadedPlugin.jar()` answers the original.
