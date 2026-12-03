@@ -13,7 +13,10 @@ import com.botmaker.java.parse.JavaLevel;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -74,6 +77,21 @@ public final class RunParams implements ParamsWriter {
         } catch (RuntimeException | LinkageError unwritable) {
             warn("a " + value.getClass().getSimpleName() + " could not be written for a call: "
                     + unwritable.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<Object> read(Type type, String java) {
+        try {
+            // The grammar keeps what it cannot read of some declared types as source text: that is no value.
+            Class<?> raw = type instanceof ParameterizedType generic ? (Class<?>) generic.getRawType()
+                    : type instanceof Class<?> plain ? plain : null;
+            if (raw == null) return Optional.empty();
+            Class<?> boxed = MethodType.methodType(raw).wrap().returnType();
+            return grammar().read(type, java).filter(boxed::isInstance);
+        } catch (RuntimeException | LinkageError unreadable) {
+            warn("a call's value could not be read as " + type.getTypeName() + ": " + unreadable.getMessage());
             return Optional.empty();
         }
     }
