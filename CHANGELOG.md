@@ -7,8 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- `RunParams` fits nothing on a run's first write and `forget` no longer resets from a starting copy (there is
-  none): a run's kept value is written beside its declaration, a forget is the core's.
+- `RunParams` is gone (2026-12-04): a run writes no value into the bot's `params/`. `RunSpeller`, bot-api's
+  `ValueSpeller`, spells a call's value as Java by the run's grammar, which is all a run still needed of it.
 
 ### Fixed
 

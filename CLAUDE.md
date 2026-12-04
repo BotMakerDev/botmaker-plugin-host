@@ -62,9 +62,8 @@ copies.
 ## The one rule
 
 **Nothing in this module may name a type outside `com.botmaker.plugin.api` and the JDK** — with these exceptions.
-`com.botmaker.bot.params` and `com.botmaker.java` inside `RunParams` (2026-12-03, from the SDK), the `ParamsWriter`
-every bot finds by `ServiceLoader`: it writes a kept parameter and a call's values by the value grammar, and reads a
-call's values back as the called parameter's type.
+`com.botmaker.bot.params` and `com.botmaker.java` inside `RunSpeller` (2026-12-04; `RunParams` from 2026-12-03), the
+`ValueSpeller` every bot finds by `ServiceLoader`: it spells a call's values as Java by the value grammar.
 `com.botmaker.java.grammar` inside `ClasspathGrammar`, which builds the value grammar from a classpath's plugin poms,
 and inside `RunHostFolders` (2026-11-15), a run's half of a plugin's values of this PC, which the run's agent builds on
 the bot's own loader.

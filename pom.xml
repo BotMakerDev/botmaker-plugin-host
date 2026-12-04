@@ -75,7 +75,7 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- ParamsWriter and ParamsMemory, which RunParams implements and reads. No dependency of its own. -->
+        <!-- ValueSpeller, which RunSpeller implements. No dependency of its own. -->
         <dependency>
             <groupId>com.github.BotMakerDev</groupId>
             <artifactId>botmaker-bot-api</artifactId>
