@@ -99,6 +99,10 @@ public final class RunParams implements ParamsWriter {
     }
 
     private static synchronized void write(Method parameter, Object value, Instant at) throws IOException {
+        // A moved bot's params/ file is its declaration, committed: its kept values are the core's, never written there.
+        if (!Files.isDirectory(project.resolve(ParamsFitter.STARTING))) {
+            throw new IOException("this bot's values are the core's to keep, not its declaration's");
+        }
         Class<?> type = parameter.getDeclaringClass();
         GroupFile group = groupFile(type);
         Path file = group.file();
