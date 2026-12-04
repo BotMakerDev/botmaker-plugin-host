@@ -40,15 +40,11 @@ public final class RunParams implements ParamsWriter {
 
     private static final String SOURCES = "src/main/java";
     private static final String PARAMS_SEGMENT = "." + ParamsFitter.PARAMS + ".";
-    /** Where a fit copies what it changes: the place Studio's own fit uses. */
-    private static final String BACKUPS = ".botmaker/values-removed";
-
     /** The parameters warned of, by group and method name: a reloaded class is warned of once too. */
     private static final Set<String> WARNED = new HashSet<>();
 
     private static Path project = Path.of(System.getProperty("user.dir", "."));
     private static ValueGrammar grammar;
-    private static boolean fitted;
 
     /** A group's file: {@code relative} under the bot's {@code params} folder. */
     private record GroupFile(Path params, Path relative) {
@@ -98,26 +94,14 @@ public final class RunParams implements ParamsWriter {
 
     @Override
     public void forget(Method parameter) {
-        try {
-            GroupFile group = groupFile(parameter.getDeclaringClass());
-            String source = Files.readString(group.file());
-            String starting = Files.readString(project.resolve(ParamsFitter.STARTING).resolve(group.relative()));
-            writeAtomically(group.file(), source,
-                    ParamsFitter.withValue(JavaLevel.running(), source, starting, parameter.getName()));
-        } catch (IOException | RuntimeException | LinkageError unwritable) {
-            warnOnce(parameter, " stays written for the next run: " + unwritable.getMessage());
-        }
+        // A declaration holds the author's default and the value is the user's, kept by the core: nothing here to reset.
+        warnOnce(parameter, " stays written for the next run: forget is the core's, not this writer's");
     }
 
     private static synchronized void write(Method parameter, Object value, Instant at) throws IOException {
         Class<?> type = parameter.getDeclaringClass();
         GroupFile group = groupFile(type);
         Path file = group.file();
-        if (!fitted) {
-            fitted = true;
-            ParamsFitter.onDisk(JavaLevel.running(), group.params(), project.resolve(ParamsFitter.STARTING),
-                    project.resolve(BACKUPS));
-        }
         if (!Files.isRegularFile(file)) throw new IOException(file + " does not exist");
         JavaValue spelled = grammar().spellData(parameter.getGenericReturnType(), value)
                 .orElseThrow(() -> new IOException("no plugin can write a " + parameter.getReturnType().getSimpleName()));
@@ -177,7 +161,6 @@ public final class RunParams implements ParamsWriter {
     /** Starts over against the bot at {@code folder}: what a new run is, for a test in one JVM. */
     public static synchronized void startOver(Path folder) {
         project = folder;
-        fitted = false;
         synchronized (WARNED) {
             WARNED.clear();
         }

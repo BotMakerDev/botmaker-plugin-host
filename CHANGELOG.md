@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+- `RunParams` fits nothing on a run's first write and `forget` no longer resets from a starting copy (there is
+  none): a run's kept value is written beside its declaration, a forget is the core's.
+
 ### Fixed
 
 - **A closed plugin loader no longer hands out the host's copy of a class** (2026-12-02, the user's report): code
