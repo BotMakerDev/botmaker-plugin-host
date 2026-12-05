@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+- `RunSpeller` reads a value back too (2026-12-05, `ValueSpeller.value`): a shared fact's reading another run kept,
+  pushed into this run as Java, is read by the run's grammar.
 - `RunParams` is gone (2026-12-04): a run writes no value into the bot's `params/`. `RunSpeller`, bot-api's
   `ValueSpeller`, spells a call's value as Java by the run's grammar, which is all a run still needed of it.
 
