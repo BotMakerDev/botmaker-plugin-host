@@ -66,7 +66,9 @@ copies.
 `ValueSpeller` every bot finds by `ServiceLoader`: it spells a call's values as Java by the value grammar.
 `com.botmaker.java.grammar` inside `ClasspathGrammar`, which builds the value grammar from a classpath's plugin poms,
 and inside `RunHostFolders` (2026-11-15), a run's half of a plugin's values of this PC, which the run's agent builds on
-the bot's own loader.
+the bot's own loader. And inside `Exprs` (2026-12-14, plan `2026-12-13-plugin-expressions.md` phase 12), what a
+plugin's test reads an `Expr` from and writes it back with: a plugin has this module at `test` scope only, through
+`botmaker-plugin-parent`.
 The grammar itself moved to `botmaker-java` on 2026-11-04 (umbrella plan `2026-11-04-java-and-core.md`); that module is
 `optional` here, so reason 1 below still holds: a host that only loads plugins downloads no JDT, and a host that
 calls `ClasspathGrammar` declares `botmaker-java` itself. And `maven-model` inside `PluginPoms` (2026-10-27, the user's call: the parser Studio and the CLI already read poms

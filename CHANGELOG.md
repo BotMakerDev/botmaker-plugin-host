@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+- `Exprs` (2026-12-14): `read(type, java)` and `write(expr[, readFrom])` run the host's value grammar with no Studio
+  and no bot, so a plugin's test checks its `Expr` edit against Java. Test scope, through `botmaker-plugin-parent`.
 - `RunSpeller` reads a value back too (2026-12-05, `ValueSpeller.value`): a shared fact's reading another run kept,
   pushed into this run as Java, is read by the run's grammar.
 - `RunParams` is gone (2026-12-04): a run writes no value into the bot's `params/`. `RunSpeller`, bot-api's
