@@ -5,6 +5,13 @@ All notable changes to `botmaker-plugin-host`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `release.sh` refuses to cut a version with no section here.
 
+## [Unreleased]
+
+### Added
+
+- `PluginPom.nameable(from, named)` (2026-12-16): whether a bot may write what a plugin's code names, which decides
+  whether a deprecated element's own body can stand for its migration rule.
+
 ## [0.16.1] — 2026-12-15
 
 ### Changed

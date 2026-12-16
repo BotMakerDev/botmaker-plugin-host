@@ -61,6 +61,23 @@ public final class PluginPoms {
      * @param pluginClass the binary name {@value #PROPERTY} gives
      */
     public record PluginPom(PluginCoordinate coordinate, String name, String pluginClass) {
+
+        /**
+         * Whether a bot may write what code in the package {@code from} names of the package {@code named}: nothing of
+         * an {@code internal} package, and nothing of the declared class's package, its own half, or below it. A
+         * plugin whose API sits there too, so that {@code from} is inside, has no half of its own.
+         */
+        public boolean nameable(String from, String named) {
+            if (List.of(named.split("\\.")).contains("internal")) return false;
+            int cut = pluginClass.lastIndexOf('.');
+            if (cut < 0) return true;
+            String own = pluginClass.substring(0, cut);
+            return inside(from, own) || !inside(named, own);
+        }
+
+        private static boolean inside(String name, String own) {
+            return name.equals(own) || name.startsWith(own + ".");
+        }
     }
 
     /**

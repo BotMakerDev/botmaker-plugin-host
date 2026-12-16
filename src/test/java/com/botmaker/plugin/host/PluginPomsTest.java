@@ -81,6 +81,21 @@ class PluginPomsTest {
         assertFalse(PluginPoms.declaresPlugin(dir.resolve("module")), "the module folder itself is no entry");
     }
 
+    @Test
+    void a_bot_names_nothing_internal_nor_of_the_plugins_own_half() {
+        PluginPoms.PluginPom split = new PluginPoms.PluginPom(new PluginCoordinate("g", "a"), "A", "p.plugin.A");
+        assertTrue(split.nameable("p.api", "p.api.deep"));
+        assertTrue(split.nameable("p.api", "java.util"));
+        assertTrue(split.nameable("p.api", "p.plugins"), "only the package itself and those below it");
+        assertFalse(split.nameable("p.api", "p.plugin"));
+        assertFalse(split.nameable("p.api", "p.plugin.types"));
+        assertFalse(split.nameable("p.api", "p.internal.x"));
+
+        PluginPoms.PluginPom whole = new PluginPoms.PluginPom(new PluginCoordinate("g", "a"), "A", "p.A");
+        assertTrue(whole.nameable("p", "p"), "a plugin of one package keeps its API there");
+        assertFalse(whole.nameable("p", "p.internal"));
+    }
+
     private static PluginPoms.Found parse(String text) {
         List<PluginPoms.PluginPom> poms = new ArrayList<>();
         List<String> problems = new ArrayList<>();
