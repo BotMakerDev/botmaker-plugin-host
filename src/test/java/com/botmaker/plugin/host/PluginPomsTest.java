@@ -44,6 +44,29 @@ class PluginPomsTest {
     }
 
     @Test
+    void a_pom_may_name_the_coordinates_it_was_published_under_before() {
+        PluginPoms.Found found = parse("<project><groupId>g.new</groupId><artifactId>sdk-plugin</artifactId>"
+                + "<properties><botmaker.plugin>p.A</botmaker.plugin>"
+                + "<botmaker.plugin.formerly> g:sdk , g:older,g:sdk</botmaker.plugin.formerly></properties></project>");
+
+        assertEquals(List.of(new PluginCoordinate("g", "sdk"), new PluginCoordinate("g", "older")),
+                found.poms().getFirst().formerly());
+        assertEquals(List.of(), found.problems());
+        assertEquals(List.of(), parse(pom("g", "a", "p.A", null)).poms().getFirst().formerly());
+    }
+
+    @Test
+    void a_former_name_that_is_no_coordinate_or_the_plugins_own_is_a_problem_and_left_out() {
+        PluginPoms.Found found = parse("<project><groupId>g</groupId><artifactId>a</artifactId>"
+                + "<properties><botmaker.plugin>p.A</botmaker.plugin>"
+                + "<botmaker.plugin.formerly>nocolon,g:a,g:old</botmaker.plugin.formerly></properties></project>");
+
+        assertEquals(List.of(new PluginCoordinate("g", "old")), found.poms().getFirst().formerly());
+        assertEquals(List.of("x's botmaker.plugin.formerly names nocolon, which is no groupId:artifactId",
+                "x's botmaker.plugin.formerly names the plugin's own coordinate g:a"), found.problems());
+    }
+
+    @Test
     void a_library_pom_names_nothing_and_says_nothing() {
         assertEquals(new PluginPoms.Found(List.of(), List.of()), parse(pom("g", "lib", null, null)));
         assertEquals(new PluginPoms.Found(List.of(), List.of()), parse("<project><artifactId>"));

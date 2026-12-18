@@ -48,6 +48,13 @@ public final class PluginPoms {
     /** The property a plugin's pom names its class by. */
     public static final String PROPERTY = "botmaker.plugin";
 
+    /**
+     * The property a plugin's pom names the coordinates it was published under before by (2026-12-19, spec
+     * {@code 2026-12-19-library-to-plugin-design.md} decision 6): {@code groupId:artifactId}, comma-separated. A bot
+     * naming one of them follows the plugin to its coordinate now.
+     */
+    public static final String FORMERLY = "botmaker.plugin.formerly";
+
     private static final String MAVEN = "META-INF/maven/";
 
     private PluginPoms() {
@@ -59,8 +66,19 @@ public final class PluginPoms {
      * @param coordinate  the pom's {@code groupId} (or its parent's) and {@code artifactId}
      * @param name        its {@code <name>}, or the artifactId when it has none
      * @param pluginClass the binary name {@value #PROPERTY} gives
+     * @param formerly    the coordinates {@value #FORMERLY} names, in its order; empty when it names none
      */
-    public record PluginPom(PluginCoordinate coordinate, String name, String pluginClass) {
+    public record PluginPom(PluginCoordinate coordinate, String name, String pluginClass,
+                            List<PluginCoordinate> formerly) {
+
+        public PluginPom {
+            formerly = List.copyOf(formerly);
+        }
+
+        /** A pom that names no former coordinate. */
+        public PluginPom(PluginCoordinate coordinate, String name, String pluginClass) {
+            this(coordinate, name, pluginClass, List.of());
+        }
 
         /**
          * Whether a bot may write what code in the package {@code from} names of the package {@code named}: nothing of
@@ -139,9 +157,35 @@ public final class PluginPoms {
                     + " which are the plugin's id");
         } else {
             String name = plain(model.getName());
-            poms.add(new PluginPom(new PluginCoordinate(groupId, artifactId), name.isEmpty() ? artifactId : name,
-                    pluginClass));
+            PluginCoordinate coordinate = new PluginCoordinate(groupId, artifactId);
+            List<PluginCoordinate> formerly = formerly(pom.where(), coordinate,
+                    model.getProperties().getProperty(FORMERLY), problems);
+            poms.add(new PluginPom(coordinate, name.isEmpty() ? artifactId : name, pluginClass, formerly));
         }
+    }
+
+    /**
+     * The coordinates {@code raw}, a pom's {@value #FORMERLY}, names. An entry that is no {@code groupId:artifactId},
+     * or is the plugin's own {@code coordinate}, is left out with a sentence in {@code problems}; the plugin still
+     * loads.
+     */
+    static List<PluginCoordinate> formerly(String where, PluginCoordinate coordinate, String raw,
+                                           List<String> problems) {
+        if (raw == null || raw.isBlank()) return List.of();
+        List<PluginCoordinate> out = new ArrayList<>();
+        for (String each : raw.split(",")) {
+            String text = plain(each);
+            if (text.isEmpty()) continue;
+            PluginCoordinate former = PluginCoordinate.parse(text);
+            if (former == null) {
+                problems.add(where + "'s " + FORMERLY + " names " + each.strip() + ", which is no groupId:artifactId");
+            } else if (former.equals(coordinate)) {
+                problems.add(where + "'s " + FORMERLY + " names the plugin's own coordinate " + former);
+            } else if (!out.contains(former)) {
+                out.add(former);
+            }
+        }
+        return List.copyOf(out);
     }
 
     /** {@code text} stripped, or empty when absent or still an unresolved {@code ${…}}. */
