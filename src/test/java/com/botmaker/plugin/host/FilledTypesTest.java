@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +39,50 @@ class FilledTypesTest {
             assertTrue(found.problems().stream().anyMatch(p -> p.contains("p.Api.other()") && p.contains("already")));
             assertTrue(found.problems().stream().anyMatch(p -> p.contains("p.Api.mine()") && p.contains("public static")));
             assertTrue(found.problems().stream().anyMatch(p -> p.contains("p.Api.of(") && p.contains("parameters")));
+        }
+    }
+
+    /** A plugin over a library: the library's {@code @Fills} methods count, found through the plugin's palette. */
+    @Test
+    void a_library_its_palette_comes_from_fills_too(@TempDir Path dir) throws IOException {
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+        assumeTrue(javac != null, "no javac in this JRE");
+        String contract = StudioPlugin.class.getProtectionDomain().getCodeSource().getLocation().getPath();
+
+        Path libSrc = Files.createDirectories(dir.resolve("lib-src/lib"));
+        Files.writeString(libSrc.resolve("Match.java"), "package lib; public record Match(int x) { }");
+        Files.writeString(libSrc.resolve("Vision.java"), "package lib; @com.botmaker.plugin.api.palette.Palette(category = \"Vision\")"
+                + " public final class Vision { @com.botmaker.plugin.api.palette.Fills"
+                + " public static Match last() { return null; } }");
+        Path lib = Files.createDirectories(dir.resolve("lib"));
+        assertEquals(0, javac.run(null, null, null, Stream.concat(
+                Stream.of("-cp", contract, "-d", lib.toString()),
+                Stream.of(libSrc.resolve("Match.java").toString(), libSrc.resolve("Vision.java").toString()))
+                .toArray(String[]::new)), "the library compiles");
+
+        Path src = Files.createDirectories(dir.resolve("src/p"));
+        Files.writeString(src.resolve("ThePlugin.java"), """
+                package p;
+                import com.botmaker.plugin.api.*;
+                import com.botmaker.plugin.api.catalog.PaletteCatalog;
+                public final class ThePlugin extends DeclaredPlugin {
+                    public ThePlugin() { super(StudioPlugin.declare().catalog(Catalog.class)); }
+                }
+                final class Catalog implements CatalogHolder {
+                    @Override public PaletteCatalog catalog() { return PaletteCatalog.of(lib.Vision.class); }
+                }
+                """);
+        Path classes = Files.createDirectories(dir.resolve("classes"));
+        assertEquals(0, javac.run(null, null, null, "-cp", contract + File.pathSeparator + lib,
+                "-d", classes.toString(), src.resolve("ThePlugin.java").toString()), "the plugin compiles");
+        Path plugin = PluginFixtures.declare(classes, "over-lib", "p.ThePlugin");
+
+        try (PluginLoader loader = PluginLoader.open(List.of(plugin.toString(), lib.toString()))) {
+            assertNotNull(loader);
+            FilledTypes.Found found = FilledTypes.of(loader.plugins().getFirst().plugin());
+            assertEquals(List.of("lib.Match <- last"), found.filled().stream()
+                    .map(f -> f.type().getName() + " <- " + f.call().getName()).toList());
+            assertEquals(List.of(), found.problems());
         }
     }
 

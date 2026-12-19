@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A plugin over a library fills the library's types** (2026-12-19): `FilledTypes.of` reads the `@Fills` methods
+  of the plugin's own jar and of each jar its palette's classes come from, so the SDK's plugin still declares
+  `MatchResult` and the other vision results its library carries.
 - **Former names** (2026-12-19): a plugin's pom may list the coordinates it was published under before in
   `botmaker.plugin.formerly` (`groupId:artifactId`, comma-separated), read into `PluginPom.formerly` and
   `LoadedPlugin.formerly`. An entry that is no coordinate, or the plugin's own, is a problem; the plugin still loads.

@@ -4,15 +4,20 @@
 package com.botmaker.plugin.host;
 
 import com.botmaker.plugin.api.StudioPlugin;
+import com.botmaker.plugin.api.catalog.FacadeEntry;
+import com.botmaker.plugin.api.catalog.PaletteCatalog;
 import com.botmaker.plugin.api.palette.Fills;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The values a plugin's bot fills in, as a host reads them: every {@link Fills} method in the jar the plugin was
@@ -20,7 +25,8 @@ import java.util.Map;
  * method, drawn as a pill saying its label; this module has no JavaFX, so it hands over what it found and the
  * host draws.
  *
- * <p>Like {@link Palettes}, discovery reads only the plugin's own jar, links nothing ({@link JarClasses}) and
+ * <p>Like {@link Palettes}, discovery reads the plugin's own jar (and the jars its palette's classes are in), links
+ * nothing ({@link JarClasses}) and
  * degrades rather than throws: a method of the wrong shape, a class filled twice or an unreadable jar is a line in
  * {@link Found#problems()} and declares nothing. Found once per plugin class and kept, since every host asks
  * for a plugin's types many times and the jar does not change under a loaded class.
@@ -42,26 +48,67 @@ public final class FilledTypes {
         }
     }
 
-    private static final ClassValue<Found> FOUND = new ClassValue<>() {
+    /** What each plugin class fills, kept from its first ask. */
+    private static final ClassValue<AtomicReference<Found>> FOUND = new ClassValue<>() {
         @Override
-        protected Found computeValue(Class<?> anchor) {
-            return discover(anchor);
+        protected AtomicReference<Found> computeValue(Class<?> plugin) {
+            return new AtomicReference<>();
         }
     };
 
     private FilledTypes() {
     }
 
-    /** What {@code plugin}'s jar fills; found on the first ask for its class. */
+    /**
+     * What {@code plugin} fills: its own jar's {@link Fills} methods and those of each jar its palette's classes come
+     * from (a plugin over a library, as the SDK is since 2026-12-19: the library carries the annotations). Found on the
+     * first ask for its class.
+     */
     public static Found of(StudioPlugin plugin) {
-        return FOUND.get(plugin.getClass());
+        AtomicReference<Found> kept = FOUND.get(plugin.getClass());
+        if (kept.get() == null) kept.compareAndSet(null, discover(anchors(plugin)));
+        return kept.get();
     }
 
     /** Every {@link Fills} method in the jar or class directory {@code anchor} was loaded from. */
     public static Found discover(Class<?> anchor) {
+        return discover(List.of(anchor));
+    }
+
+    /** One class per jar to read: the plugin's own, then one of each other jar its palette's classes are in. */
+    static List<Class<?>> anchors(StudioPlugin plugin) {
+        Map<Object, Class<?>> bySource = new LinkedHashMap<>();
+        Object own = source(plugin.getClass());
+        bySource.put(own == null ? plugin.getClass() : own, plugin.getClass());
+        PaletteCatalog palette;
+        try {
+            palette = Palettes.of(plugin);
+        } catch (RuntimeException | LinkageError unread) {
+            return List.copyOf(bySource.values()); // the palette's own problem, reported where it is read
+        }
+        for (FacadeEntry facade : palette.facades()) {
+            Object source = source(facade.type());
+            if (source != null) bySource.putIfAbsent(source, facade.type()); // a JDK class has no jar of the plugin's
+        }
+        return List.copyOf(bySource.values());
+    }
+
+    /** Where {@code type} was loaded from, or {@code null} when that cannot be told (a JDK class). */
+    private static Object source(Class<?> type) {
+        CodeSource source = type.getProtectionDomain().getCodeSource();
+        return source == null || source.getLocation() == null ? null : source.getLocation().toString();
+    }
+
+    private static Found discover(List<Class<?>> anchors) {
         List<String> problems = new ArrayList<>();
         Map<String, Filled> byType = new HashMap<>();
         List<Filled> filled = new ArrayList<>();
+        for (Class<?> anchor : anchors) discover(anchor, byType, filled, problems);
+        return new Found(filled, problems);
+    }
+
+    private static void discover(Class<?> anchor, Map<String, Filled> byType, List<Filled> filled,
+                                 List<String> problems) {
         for (Class<?> owner : JarClasses.naming(anchor, Fills.class, problems)) {
             Method[] methods;
             try {
@@ -94,7 +141,6 @@ public final class FilledTypes {
                 filled.add(found);
             }
         }
-        return new Found(filled, problems);
     }
 
     /** Why {@code method} cannot fill its return type, or {@code null} when it can. */
