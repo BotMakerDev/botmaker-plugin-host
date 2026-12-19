@@ -4,6 +4,8 @@
 package com.botmaker.plugin.host;
 
 import com.botmaker.plugin.api.StudioPlugin;
+import com.botmaker.plugin.api.catalog.FacadeEntry;
+import com.botmaker.plugin.api.catalog.PaletteCatalog;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -83,6 +86,60 @@ class FilledTypesTest {
             assertEquals(List.of("lib.Match <- last"), found.filled().stream()
                     .map(f -> f.type().getName() + " <- " + f.call().getName()).toList());
             assertEquals(List.of(), found.problems());
+        }
+    }
+
+    /** A plain library, its palette declared by the plugin's steps: the step's fill counts, the catalog is the step's. */
+    @Test
+    void a_palette_step_over_a_plain_library_fills_and_catalogues(@TempDir Path dir) throws IOException {
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+        assumeTrue(javac != null, "no javac in this JRE");
+        String contract = StudioPlugin.class.getProtectionDomain().getCodeSource().getLocation().getPath();
+
+        Path libSrc = Files.createDirectories(dir.resolve("lib-src/lib"));
+        Files.writeString(libSrc.resolve("Match.java"), "package lib; public record Match(int x) { }");
+        Files.writeString(libSrc.resolve("Vision.java"), "package lib; public final class Vision {"
+                + " public static Match last() { return null; } public static void reset() { } }");
+        Path lib = Files.createDirectories(dir.resolve("lib"));
+        assertEquals(0, javac.run(null, null, null, "-d", lib.toString(), libSrc.resolve("Match.java").toString(),
+                libSrc.resolve("Vision.java").toString()), "the library compiles, naming no contract type");
+
+        Path src = Files.createDirectories(dir.resolve("src/p"));
+        Files.writeString(src.resolve("ThePlugin.java"), """
+                package p;
+                import com.botmaker.plugin.api.*;
+                import com.botmaker.plugin.api.catalog.Category;
+                import com.botmaker.plugin.api.palette.PaletteSteps;
+                import com.botmaker.plugin.api.value.Ref;
+                public final class ThePlugin extends DeclaredPlugin {
+                    public ThePlugin() { super(StudioPlugin.declare().palette(ThePalette.class)); }
+                }
+                final class ThePalette implements PaletteHolder {
+                    @Override public PaletteSteps palette() {
+                        return PaletteSteps.of().offer(lib.Vision.class, Category.of("vision", "Vision"))
+                                .hidden((Ref.Void0) lib.Vision::reset).fills(lib.Vision::last, "Picture match");
+                    }
+                }
+                """);
+        Path classes = Files.createDirectories(dir.resolve("classes"));
+        assertEquals(0, javac.run(null, null, null, "-cp", contract + File.pathSeparator + lib,
+                "-d", classes.toString(), src.resolve("ThePlugin.java").toString()), "the plugin compiles");
+        Path plugin = PluginFixtures.declare(classes, "over-plain-lib", "p.ThePlugin");
+
+        try (PluginLoader loader = PluginLoader.open(List.of(plugin.toString(), lib.toString()))) {
+            assertNotNull(loader);
+            StudioPlugin loaded = loader.plugins().getFirst().plugin();
+            FilledTypes.Found found = FilledTypes.of(loaded);
+            assertEquals(List.of("lib.Match: Picture match <- last"), found.filled().stream()
+                    .map(f -> f.type().getName() + ": " + f.label() + " <- " + f.call().getName()).toList());
+            assertEquals(List.of(), found.problems());
+            PaletteCatalog palette = Palettes.of(loaded);
+            assertEquals(List.of(), palette.problems());
+            FacadeEntry vision = palette.facade("lib.Vision").orElseThrow();
+            assertTrue(vision.offered());
+            assertTrue(vision.offers("last"));
+            assertFalse(vision.offers("reset"), "hidden by the step");
+            assertTrue(palette.facade("lib.Match").isPresent(), "what an offered call returns is catalogued");
         }
     }
 

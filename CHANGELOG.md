@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A palette declared by steps** (2026-12-19, plan `2026-12-19-plugin-engine.md` phase 3): `FilledTypes.of` reads
+  the fills of the plugin's `PaletteSteps` before any `@Fills` method, and `Palettes.of` serves the steps' catalog
+  through `catalog()`, so a plugin over a plain library loses nothing.
 - **A plugin over a library fills the library's types** (2026-12-19): `FilledTypes.of` reads the `@Fills` methods
   of the plugin's own jar and of each jar its palette's classes come from, so the SDK's plugin still declares
   `MatchResult` and the other vision results its library carries.

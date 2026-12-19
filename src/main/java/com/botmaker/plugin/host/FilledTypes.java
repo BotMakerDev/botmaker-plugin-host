@@ -7,6 +7,7 @@ import com.botmaker.plugin.api.StudioPlugin;
 import com.botmaker.plugin.api.catalog.FacadeEntry;
 import com.botmaker.plugin.api.catalog.PaletteCatalog;
 import com.botmaker.plugin.api.palette.Fills;
+import com.botmaker.plugin.api.palette.PaletteSteps;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -60,14 +61,23 @@ public final class FilledTypes {
     }
 
     /**
-     * What {@code plugin} fills: its own jar's {@link Fills} methods and those of each jar its palette's classes come
-     * from (a plugin over a library, as the SDK is since 2026-12-19: the library carries the annotations). Found on the
-     * first ask for its class.
+     * What {@code plugin} fills: what its palette's steps declare ({@link PaletteSteps#fills}), then its own jar's
+     * {@link Fills} methods and those of each jar its palette's classes come from (a plugin over a library, as the SDK
+     * is since 2026-12-19: the library carries the annotations). Found on the first ask for its class.
      */
     public static Found of(StudioPlugin plugin) {
         AtomicReference<Found> kept = FOUND.get(plugin.getClass());
-        if (kept.get() == null) kept.compareAndSet(null, discover(anchors(plugin)));
+        if (kept.get() == null) kept.compareAndSet(null, discover(declared(plugin), anchors(plugin)));
         return kept.get();
+    }
+
+    /** The fills {@code plugin}'s palette steps declare; none when its palette cannot be read. */
+    private static List<PaletteSteps.Fill> declared(StudioPlugin plugin) {
+        try {
+            return plugin.palette().fills();
+        } catch (RuntimeException | LinkageError unread) {
+            return List.of(); // the palette's own problem, reported where it is read
+        }
     }
 
     /** Every {@link Fills} method in the jar or class directory {@code anchor} was loaded from. */
@@ -100,9 +110,15 @@ public final class FilledTypes {
     }
 
     private static Found discover(List<Class<?>> anchors) {
+        return discover(List.of(), anchors);
+    }
+
+    /** The fills a palette's steps declare, then those its anchors' jars annotate. */
+    private static Found discover(List<PaletteSteps.Fill> declared, List<Class<?>> anchors) {
         List<String> problems = new ArrayList<>();
         Map<String, Filled> byType = new HashMap<>();
         List<Filled> filled = new ArrayList<>();
+        for (PaletteSteps.Fill fill : declared) add(fill.call(), fill.label(), byType, filled, problems);
         for (Class<?> anchor : anchors) discover(anchor, byType, filled, problems);
         return new Found(filled, problems);
     }
@@ -121,26 +137,35 @@ public final class FilledTypes {
             for (Method method : methods) if (method.isAnnotationPresent(Fills.class)) marked.add(method);
             marked.sort(Comparator.comparing(Method::getName));
             for (Method method : marked) {
-                String name = owner.getName() + "." + method.getName() + "()";
-                String why = shapeProblem(method);
-                if (why != null) {
-                    problems.add("@Fills " + name + " " + why);
-                    continue;
-                }
-                Class<?> type = method.getReturnType();
-                Filled before = byType.get(type.getName());
-                if (before != null) {
-                    problems.add("@Fills " + name + ": " + type.getName() + " is already filled by "
-                            + before.call().getDeclaringClass().getName() + "." + before.call().getName()
-                            + "(); a class is filled by one method");
-                    continue;
-                }
                 String label = method.getAnnotation(Fills.class).label();
-                Filled found = new Filled(type, method, label.isBlank() ? type.getSimpleName() : label.strip());
-                byType.put(type.getName(), found);
-                filled.add(found);
+                add(method, label.isBlank() ? method.getReturnType().getSimpleName() : label.strip(), byType, filled,
+                        problems);
             }
         }
+    }
+
+    /** {@code method} filling its return type, unless its shape is wrong or the type is filled already. */
+    private static void add(Method method, String label, Map<String, Filled> byType, List<Filled> filled,
+                            List<String> problems) {
+        String name = method.getDeclaringClass().getName() + "." + method.getName() + "()";
+        String why = shapeProblem(method);
+        if (why != null) {
+            problems.add("@Fills " + name + " " + why);
+            return;
+        }
+        Class<?> type = method.getReturnType();
+        Filled before = byType.get(type.getName());
+        if (before != null) {
+            // Declared by step and still annotated (until plugin engine phase 4): one fill, no problem.
+            if (before.call().equals(method)) return;
+            problems.add("@Fills " + name + ": " + type.getName() + " is already filled by "
+                    + before.call().getDeclaringClass().getName() + "." + before.call().getName()
+                    + "(); a class is filled by one method");
+            return;
+        }
+        Filled found = new Filled(type, method, label);
+        byType.put(type.getName(), found);
+        filled.add(found);
     }
 
     /** Why {@code method} cannot fill its return type, or {@code null} when it can. */

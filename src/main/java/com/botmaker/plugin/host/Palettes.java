@@ -27,8 +27,9 @@ public final class Palettes {
     }
 
     /**
-     * The palette this plugin contributes: its hand-built {@code catalog()}, or the one discovered from its
-     * jar when {@code catalog()} is the default. A {@code catalog()} that throws is left to the caller.
+     * The palette this plugin contributes: its {@code catalog()} — the catalog of its palette steps
+     * ({@link com.botmaker.plugin.api.PluginDeclaration#palette}) or one built by hand — or the one discovered from
+     * its jar when {@code catalog()} is the default. A {@code catalog()} that throws is left to the caller.
      */
     public static PaletteCatalog of(StudioPlugin plugin) {
         PaletteCatalog own = plugin.catalog();
