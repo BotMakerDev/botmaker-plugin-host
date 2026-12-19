@@ -28,6 +28,7 @@ class CallSchemaTest {
     static final Ref.Of1<Pad, Pad> GLOW = Pad::glow;
     static final Ref.Of1<Pad, Pad> LIT = Pad::lit;
     static final Ref.Of1<Pad, Pad> TRIED = Pad::tried;
+    static final Ref.Of1<Pad, Pad> DARK = Pad::dark;
 
     static final CallSchema<Pad> PADS = CallSchema.of(Pad.class)
             .exclusive(GESTURE, HOLD, DRAG)
@@ -108,6 +109,25 @@ class CallSchemaTest {
         CallSchema<Pad> pads = CallSchema.of(Pad.class).implies(TRIED, LIT);
         assertEquals("Pad.of(Nodes.A).tried().lit()",
                 Exprs.write(pads.set(pad("Pad.of(Nodes.A).tried()"), Pad::tried)));
+    }
+
+    @Test
+    void settingACallTakesOffWhatIsClearedOnItOneWayOnly() {
+        CallSchema<Pad> pads = CallSchema.of(Pad.class).clearedOn(GESTURE, DRAG);
+        assertEquals("Pad.of(Nodes.A).gesture(\"tap\")",
+                Exprs.write(pads.set(pad("Pad.of(Nodes.A).drag(Nodes.B)"), Pad::gesture, Expr.of("tap"))));
+        // A drag clears no gesture: the bot's gesture stays as written.
+        assertEquals("Pad.of(Nodes.A).gesture(\"tap\").drag(Nodes.B)",
+                Exprs.write(pads.set(pad("Pad.of(Nodes.A).gesture(\"tap\")"), Pad::drag, Expr.of(Nodes.B))));
+    }
+
+    @Test
+    void aFlagTheCallsTakenOffAlreadySayIsNotWritten() {
+        CallSchema<Pad> pads = CallSchema.of(Pad.class).exclusive(GLOW, DARK);
+        assertEquals("Pad.of(Nodes.A).tried()", Exprs.write(pads.set(pad("Pad.of(Nodes.A).glow().tried()"), Pad::dark)));
+        assertEquals("Pad.of(Nodes.A)", Exprs.write(pads.set(pad("Pad.of(Nodes.A)"), Pad::dark)));
+        // A light glow() did not make still needs the call.
+        assertEquals("Pad.of(Nodes.A).lit().dark()", Exprs.write(pads.set(pad("Pad.of(Nodes.A).lit()"), Pad::dark)));
     }
 
     @Test

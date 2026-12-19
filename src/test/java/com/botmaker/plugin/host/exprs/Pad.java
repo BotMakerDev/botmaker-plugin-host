@@ -47,4 +47,9 @@ public record Pad(Nodes at, String gesture, int hold, Nodes onto, int dragTime, 
     public Pad lit() {
         return new Pad(at, gesture, hold, onto, dragTime, wasTried, glows, true);
     }
+
+    /** No glow and no light: what a pad is before either. */
+    public Pad dark() {
+        return new Pad(at, gesture, hold, onto, dragTime, wasTried, false, false);
+    }
 }
