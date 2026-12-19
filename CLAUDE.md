@@ -24,9 +24,9 @@ write or compare, and `LoadedPlugin.jar()` answers it; a class's code source is 
 locks are POSIX locks, which closing any channel on the file drops: one channel per folder per process, and never
 open a held folder's lock. It is JDK only, as the starters call it.
 
-Beside those: `PluginLoader`; `Palettes` (2026-09-23), the host's reading of a plugin's
-palette — its hand-built `catalog()`, or every `@Palette` class found in the plugin's own jar when
-`catalog()` is the empty default; and `ContractLinks` (2026-09-28), which reads a plugin entry's
+Beside those: `PluginLoader`; `FilledTypes`, the values a plugin's palette steps fill (a plugin's palette itself is
+its `catalog()`, read from its steps; `Palettes`, which scanned a jar for `@Palette`, went on 2026-12-19 with the
+annotations); and `ContractLinks` (2026-09-28), which reads a plugin entry's
 constant pools and resolves every reference reaching the contract against the host's own contract class
 files, so `PluginLoader` refuses a plugin built for a newer Studio at load, naming what it needs, instead of it
 failing with `NoSuchMethodError` at first use (`../docs/refactor/25-compatibility.md` §1). It follows
@@ -104,7 +104,7 @@ one thing that can make that false. So this module refuses to supply one, and a 
 ## Building
 
 ```bash
-mvn test        # PluginLoaderTest, PluginPomsTest, PalettesTest, ContractLinksTest; a fixture that fails to compile fails the test
+mvn test        # PluginLoaderTest, PluginPomsTest, FilledTypesTest, ContractLinksTest; a fixture that fails to compile fails the test
 mvn install     # com.github.BotMakerDev:botmaker-plugin-host at the pom's main -SNAPSHOT
 ```
 

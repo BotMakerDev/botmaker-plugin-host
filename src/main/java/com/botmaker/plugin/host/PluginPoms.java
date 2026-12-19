@@ -32,7 +32,7 @@ import java.util.zip.ZipFile;
  *
  * <p>An entry whose poms name no class is a library. One that has <em>two</em> poms naming a class — a plugin
  * shaded into another — is reported as such, and the loader refuses it: one jar is one plugin, because every
- * jar-scoped answer (its palette, its {@code @Fills}, which plugin owns a class) needs it. A pom that names a
+ * jar-scoped answer (which plugin owns a class, what its code may name) needs it. A pom that names a
  * class but cannot be used — no coordinate, an unresolved {@code ${…}}, XML that does not parse — is a problem
  * the loader reports, not a library: a plugin must never vanish without a word.
  *
