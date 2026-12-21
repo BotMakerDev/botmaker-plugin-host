@@ -5,7 +5,7 @@ All notable changes to `botmaker-plugin-host`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `release.sh` refuses to cut a version with no section here.
 
-## [Unreleased]
+## [0.17.0] — 2026-12-21
 
 ### Added
 
@@ -22,6 +22,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`Palettes` and the jar scan** (2026-12-19, plan `2026-12-19-plugin-engine.md` phase 4): the contract's palette
   annotations are gone, so nothing is discovered in a plugin's jar; a host reads a plugin's palette as
   `plugin.catalog()`. `FilledTypes.discover` went with `@Fills`.
+
+### Changed
+
+- Built against botmaker-studio-api 0.24.0 (was 0.23.0).
+- Built against botmaker-java 0.7.0 (was 0.6.1).
+- Built against botmaker-bot-api 0.3.0 (was 0.2.0).
 
 ## [0.16.1] — 2026-12-15
 
