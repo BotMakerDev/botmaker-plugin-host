@@ -5,6 +5,12 @@ All notable changes to `botmaker-plugin-host`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `release.sh` refuses to cut a version with no section here.
 
+## [0.17.1] — 2026-12-23
+
+### Changed
+
+- Built against botmaker-java 0.8.0 (was 0.7.0).
+
 ## [0.17.0] — 2026-12-21
 
 ### Added
