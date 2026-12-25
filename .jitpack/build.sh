@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The JitPack build of every BotMaker module JitPack publishes, run by its jitpack.yml as
 # `bash .jitpack/build.sh [maven args]`. Each module's .jitpack/build.sh is a copy of the umbrella's
-# tools/jitpack/build.sh, and the release's JitpackScriptGate refuses a module whose copy differs: edit the
+# tools/jitpack/build.sh, and the release's jitpack-script gate refuses a module whose copy differs: edit the
 # umbrella's, then copy it. Why each step is here: umbrella docs/refactor/43-real-versions.md, § JitPack.
 #
 # Maven Central answers JitPack's shared IPs with `429 Too Many Requests`, and a tag JitPack built Error stays
@@ -20,7 +20,7 @@ MAVEN_VERSION=3.9.9
 MAVEN_SHA512=a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b
 MAVEN_PATH=org/apache/maven/apache-maven/$MAVEN_VERSION/apache-maven-$MAVEN_VERSION-bin.tar.gz
 
-TEMURIN_TAG=jdk-25.0.4.1%2B1
+TEMURIN_TAG='jdk-25.0.4.1%2B1'
 TEMURIN_SHA256=dbb698396d478e7fa2b1e50f4103324b2a99b90569ee27c33f2261f9215cf41e
 
 here=$(cd "$(dirname "$0")" && pwd)
