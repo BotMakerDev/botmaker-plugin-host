@@ -7,7 +7,6 @@ import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.MarkedReturns;
 import com.botmaker.java.grammar.ValueGrammar;
 import com.botmaker.java.parse.JavaLevel;
-import com.botmaker.plugin.api.PluginState;
 import com.botmaker.plugin.api.managed.RunHostValues;
 import com.botmaker.plugin.api.source.ManagedMethod;
 import com.botmaker.plugin.api.source.ManagedValue;
@@ -27,8 +26,13 @@ import java.nio.file.StandardOpenOption;
 import java.security.CodeSource;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -40,22 +44,19 @@ import java.util.function.UnaryOperator;
  * changed when the run ends.
  *
  * <p>Built by the run's agent on the bot's own loader ({@link #serve}), so the grammar is the one the bot's plugins
- * were built against. The folder's layout is the core's {@code HostValues}: {@code plugins/<group>/<artifact>/
- * src/main/java/<group>/<artifact>/<Holder>.java}, each part {@link PluginState#part}, BotMaker's older groupId kept
- * under the current one.
+ * were built against. The folder's layout is {@link ValuesFolder}'s.
  */
 public final class RunHostFolders implements RunHostValues.Service {
 
-    /** The file both the host and a run lock a folder by. */
-    static final String LOCK_FILE = ".lock";
     private static final int MOVE_TRIES = 5;
     private static final Duration MOVE_WAIT = Duration.ofMillis(40);
-    private static final String SOURCES = "src/main/java";
-    /** BotMaker's groupId, and the one it had before 2026-10-05: one plugin's folder. */
-    private static final String BOTMAKER_GROUP = "com.github.BotMakerDev";
-    private static final String OLDER_GROUP = "com.github.LiQiyeDev";
-    /** One writer at a time in this JVM: a file lock is the process's, and refuses a second taker in it. */
+    private static final Duration TURN_WAIT = Duration.ofMillis(20);
+    /** One change at a time in this JVM, whatever its folder. */
     private static final Object WRITING = new Object();
+    /** One user of a folder's lock file at a time in this JVM: a file lock is the process's, and refuses a second. */
+    private static final Map<Path, ReentrantLock> TURNS = new ConcurrentHashMap<>();
+    /** The folders whose lock file an {@link #update} holds: nothing outside this JVM writes in them. */
+    private static final Set<Path> CHANGING = ConcurrentHashMap.newKeySet();
 
     private final Path root;
     private final Function<Path, Optional<PluginCoordinate>> owners;
@@ -89,13 +90,46 @@ public final class RunHostFolders implements RunHostValues.Service {
 
     @Override
     public <T> Optional<T> read(Class<?> caller, ManagedValue<T> value) {
-        Optional<Path> file = holder(caller, value).file();
-        if (file.isEmpty() || !Files.isRegularFile(file.get())) return Optional.empty();
+        Holder found = holder(caller, value);
+        if (found.why().isPresent()) return Optional.empty();
+        Path file = found.file().orElseThrow();
+        if (!Files.isRegularFile(file)) return Optional.empty();
         try {
-            return valueIn(Files.readString(file.get()), value);
-        } catch (IOException | RuntimeException unreadable) {
+            return valueIn(settled(found.folder().orElseThrow(), file), value);
+        } catch (IOException | RuntimeException | LinkageError unreadable) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * {@code file}'s text once no other process is writing {@code folder}: the host puts a write that does not compile
+     * back, under the lock, so what it says meanwhile is not kept yet. Read as it is where the lock cannot be had.
+     */
+    private static String settled(ValuesFolder folder, Path file) throws IOException {
+        ReentrantLock turn = turn(folder);
+        try {
+            do {
+                // A change holds the lock file: a second channel on it would let it go, and the change may be waiting
+                // for this very read, on another thread.
+                if (CHANGING.contains(folder.folder())) return Files.readString(file);
+            } while (!turn.tryLock(TURN_WAIT.toMillis(), TimeUnit.MILLISECONDS));
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            return Files.readString(file);
+        }
+        try (FileChannel channel = FileChannel.open(folder.lock(), StandardOpenOption.CREATE,
+                StandardOpenOption.READ, StandardOpenOption.WRITE);
+             FileLock ignored = channel.lock(0, Long.MAX_VALUE, true)) {
+            return Files.readString(file);
+        } catch (IOException | OverlappingFileLockException unlocked) {
+            return Files.readString(file);
+        } finally {
+            turn.unlock();
+        }
+    }
+
+    private static ReentrantLock turn(ValuesFolder folder) {
+        return TURNS.computeIfAbsent(folder.folder(), added -> new ReentrantLock());
     }
 
     @Override
@@ -106,10 +140,18 @@ public final class RunHostFolders implements RunHostValues.Service {
         if (!Files.isRegularFile(file)) {
             return Optional.of(file.getFileName() + " is not on this PC yet: BotMaker makes it when it starts a run.");
         }
+        ValuesFolder folder = found.folder().orElseThrow();
         synchronized (WRITING) {
-            try (FileChannel channel = FileChannel.open(found.folder().orElseThrow().resolve(LOCK_FILE),
+            if (CHANGING.contains(folder.folder())) {
+                return Optional.of("A value of this plugin is being changed already: a change cannot itself change"
+                        + " another one, so make them one after the other.");
+            }
+            ReentrantLock turn = turn(folder);
+            turn.lock();
+            try (FileChannel channel = FileChannel.open(folder.lock(),
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                  FileLock ignored = channel.lock()) {
+                CHANGING.add(folder.folder());
                 String source = Files.readString(file);
                 Optional<T> read = valueIn(source, value);
                 if (read.isEmpty() && MarkedReturns.returned(JavaLevel.running(), source, value.holder(),
@@ -136,6 +178,11 @@ public final class RunHostFolders implements RunHostValues.Service {
                 return Optional.of("Could not write " + file + ": " + e.getMessage());
             } catch (RuntimeException unwritten) {
                 return Optional.of("The value could not be written: " + unwritten.getMessage());
+            } catch (LinkageError unlinked) {
+                return Optional.of("The value could not be written: " + unlinked); // its message is a class's name alone
+            } finally {
+                CHANGING.remove(folder.folder());
+                turn.unlock();
             }
         }
     }
@@ -167,11 +214,8 @@ public final class RunHostFolders implements RunHostValues.Service {
         }
         Optional<PluginCoordinate> plugin = owners.apply(owner.get());
         if (plugin.isEmpty()) return Holder.why(owner.get() + " declares no plugin.");
-        String group = plugin.get().groupId().equals(OLDER_GROUP) ? BOTMAKER_GROUP : plugin.get().groupId();
-        String g = PluginState.part(group);
-        String a = PluginState.part(plugin.get().artifactId());
-        Path folder = root.resolve("plugins").resolve(g).resolve(a);
-        return Holder.of(folder, folder.resolve(SOURCES).resolve(g).resolve(a).resolve(value.holder() + ".java"));
+        ValuesFolder folder = ValuesFolder.of(root, plugin.get());
+        return Holder.of(folder, folder.sources().resolve(value.holder() + ".java"));
     }
 
     private static Optional<Path> location(Class<?> type) {
@@ -222,8 +266,8 @@ public final class RunHostFolders implements RunHostValues.Service {
     }
 
     /** A plugin's folder and the holder class a value lives in, or why there is none. */
-    private record Holder(Optional<Path> folder, Optional<Path> file, Optional<String> why) {
-        static Holder of(Path folder, Path file) {
+    private record Holder(Optional<ValuesFolder> folder, Optional<Path> file, Optional<String> why) {
+        static Holder of(ValuesFolder folder, Path file) {
             return new Holder(Optional.of(folder), Optional.of(file), Optional.empty());
         }
 

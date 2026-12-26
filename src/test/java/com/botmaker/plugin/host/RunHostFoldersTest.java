@@ -8,15 +8,27 @@ import com.botmaker.plugin.api.PluginState;
 import com.botmaker.plugin.api.source.ManagedMethod;
 import com.botmaker.plugin.api.source.ManagedValue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A run's half of a plugin's values of this PC (2026-11-15): its own values only, written in place, unchecked. */
@@ -67,7 +79,7 @@ class RunHostFoldersTest {
 
         assertEquals(Optional.of("first then second"), folders.read(RunHostFoldersTest.class, DONE));
         assertTrue(Files.readString(file).contains("return \"first then second\";"));
-        assertTrue(Files.exists(folder(root).resolve(RunHostFolders.LOCK_FILE)), "written under the folder's lock");
+        assertTrue(Files.exists(folder(root).resolve(ValuesFolder.LOCK_FILE)), "written under the folder's lock");
         try (Stream<Path> left = Files.list(file.getParent())) {
             assertEquals(1, left.count(), "no temporary file left");
         }
@@ -117,5 +129,114 @@ class RunHostFoldersTest {
 
         assertEquals(Optional.empty(), folders.read(RunHostFoldersTest.class, DONE));
         assertTrue(folders.update(RunHostFoldersTest.class, DONE, kept -> "x").orElseThrow().contains("not on this PC"));
+    }
+
+    /** What the host may still take back is never read: a read waits for the folder's lock. */
+    @Test
+    @Timeout(60)
+    void aReadWaitsForTheHostsWrite(@TempDir Path root) throws Exception {
+        Path file = seeded(root);
+        Path errors = root.resolve("host.log");
+        Process host = host(errors, folder(root).resolve(".lock").toString(), file.toString(),
+                RUNS.replace("first", "taken back"));
+        try (ExecutorService reader = Executors.newSingleThreadExecutor()) {
+            assertEquals("written", host.inputReader().readLine(), () -> said(errors));
+            Future<Optional<String>> read = reader.submit(() -> folders(root).read(RunHostFoldersTest.class, DONE));
+            try {
+                assertThrows(TimeoutException.class, () -> read.get(500, TimeUnit.MILLISECONDS));
+            } finally {
+                host.getOutputStream().write('\n');
+                host.getOutputStream().flush();
+            }
+            assertEquals(Optional.of("first"), read.get());
+        } finally {
+            host.destroyForcibly();
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void aChangeReadsItsOwnPluginsValuesAndKeepsTheLock(@TempDir Path root) throws IOException {
+        seeded(root);
+        RunHostFolders folders = folders(root);
+        Path errors = root.resolve("host.log");
+        List<String> lock = new ArrayList<>();
+
+        assertEquals(Optional.empty(), folders.update(RunHostFoldersTest.class, DONE, kept -> {
+            String read = folders.read(RunHostFoldersTest.class, DONE).orElse("?");
+            try {
+                lock.add(host(errors, folder(root).resolve(".lock").toString()).inputReader().readLine());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return kept + read;
+        }));
+
+        assertEquals(List.of("held"), lock, () -> said(errors));
+        assertEquals(Optional.of("firstfirst"), folders.read(RunHostFoldersTest.class, DONE));
+    }
+
+    /** A change that waits for another thread's read is not waited for by that read. */
+    @Test
+    void aChangeReadsOnAnotherThread(@TempDir Path root) throws IOException {
+        seeded(root);
+        RunHostFolders folders = folders(root);
+
+        assertEquals(Optional.empty(), folders.update(RunHostFoldersTest.class, DONE,
+                kept -> kept + CompletableFuture.supplyAsync(() -> folders.read(RunHostFoldersTest.class, DONE))
+                        .orTimeout(10, TimeUnit.SECONDS).join().orElse("?")));
+
+        assertEquals(Optional.of("firstfirst"), folders.read(RunHostFoldersTest.class, DONE));
+    }
+
+    @Test
+    void aChangeThatChangesAValueOfItsPluginIsToldSo(@TempDir Path root) throws IOException {
+        seeded(root);
+        RunHostFolders folders = folders(root);
+        List<String> inner = new ArrayList<>();
+
+        assertEquals(Optional.empty(), folders.update(RunHostFoldersTest.class, DONE, kept -> {
+            folders.update(RunHostFoldersTest.class, DONE, again -> "inner").ifPresent(inner::add);
+            return kept + " outer";
+        }));
+
+        assertEquals(List.of("A value of this plugin is being changed already: a change cannot itself change another"
+                + " one, so make them one after the other."), inner);
+        assertEquals(Optional.of("first outer"), folders.read(RunHostFoldersTest.class, DONE));
+        assertEquals(Optional.empty(), folders.update(RunHostFoldersTest.class, DONE, kept -> "after"));
+    }
+
+    /** A class of the plugin that does not link costs the value, never the bot's step. */
+    @Test
+    void aPluginThatDoesNotLinkIsAnswered(@TempDir Path root) throws IOException {
+        Path file = seeded(root);
+        RunHostFolders folders = new RunHostFolders(root, location -> Optional.of(new PluginCoordinate(
+                "com.github.BotMakerDev", "my-plugin")), () -> {
+            throw new NoClassDefFoundError("p/Gone");
+        });
+
+        assertEquals(Optional.empty(), folders.read(RunHostFoldersTest.class, DONE));
+        String refused = folders.update(RunHostFoldersTest.class, DONE, kept -> "x").orElseThrow();
+        assertEquals("The value could not be written: java.lang.NoClassDefFoundError: p/Gone", refused);
+        assertEquals(RUNS, Files.readString(file));
+    }
+
+    /** {@link HostWriter} in its own process, on this test's classes. */
+    private static Process host(Path errors, String... arguments) throws IOException {
+        List<String> command = new ArrayList<>(List.of(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
+                Path.of(URI.create(HostWriter.class.getProtectionDomain().getCodeSource().getLocation().toString()))
+                        .toString(),
+                HostWriter.class.getName()));
+        command.addAll(List.of(arguments));
+        return new ProcessBuilder(command).redirectError(errors.toFile()).start();
+    }
+
+    private static String said(Path log) {
+        try {
+            return Files.readString(log);
+        } catch (IOException e) {
+            return e.toString();
+        }
     }
 }

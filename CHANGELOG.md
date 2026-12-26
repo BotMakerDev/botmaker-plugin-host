@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `ValuesFolder`: where a plugin's values of this PC are kept, its folder, classes and lock file.
+
 ### Changed
 
 - `ContractLinks.Link` says what a link is by its `kind` (`ContractLinks.Kind`), in place of `field`.
@@ -21,6 +25,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   class without the method, or a lambda written for another one. A class with a supertype that cannot be read is not
   judged.
 - The link check finds a member a JDK class inherits from any interface above it.
+- A plugin whose static field throws is reported by what it threw, not as `ExceptionInInitializerError`.
+- A run reads a value of this PC under its folder's lock, so never one the host is still checking. A change that changes
+  another value of the same plugin is told so, and a plugin class that does not link is an answer, not an error in the bot.
+- A `.jar` that cannot be opened is reported, and a contract version with a number too long to read is an unknown one.
+- The contract version a plugin pins is read as Maven reads its pom: not from a comment, in any order of elements, and
+  from the plugin's own pom before a library's.
+- A run says which plugins' values it leaves out, and why; a jar that declares two plugins gives neither, as in Studio.
 
 ## [0.17.1] — 2026-12-23
 

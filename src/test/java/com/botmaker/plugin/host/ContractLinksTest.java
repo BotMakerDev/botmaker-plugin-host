@@ -236,6 +236,38 @@ class ContractLinksTest {
         assertNull(ContractLinks.declaredContract(none));
     }
 
+    /** Read as Maven reads it: a comment is no pin, and the elements come in any order. */
+    @Test
+    void a_pin_is_the_dependencys_own(@TempDir Path dir) throws IOException {
+        String commented = "<!-- <dependency><artifactId>botmaker-studio-api</artifactId><version>v0.1.0</version>"
+                + "</dependency> -->";
+        String pinned = "<dependency><version>v0.2.0</version><scope>provided</scope>"
+                + "<artifactId>botmaker-studio-api</artifactId></dependency>";
+        Path both = jar(dir.resolve("both.jar"), Map.of("META-INF/maven/g/a/pom.xml",
+                "<project><dependencies>" + commented + pinned + "</dependencies></project>"));
+        Path comment = jar(dir.resolve("comment.jar"), Map.of("META-INF/maven/g/a/pom.xml",
+                "<project><dependencies>" + commented + "</dependencies></project>"));
+
+        assertEquals("v0.2.0", ContractLinks.declaredContract(both));
+        assertNull(ContractLinks.declaredContract(comment));
+    }
+
+    /** A jar that carries a library's pom too answers by the plugin's, wherever it stands in the jar. */
+    @Test
+    void the_plugins_own_pom_says_its_contract(@TempDir Path dir) throws IOException {
+        Map<String, String> entries = new java.util.LinkedHashMap<>();
+        entries.put("META-INF/maven/g/library/pom.xml", PluginFixtures.pom("g", "library", null, "v0.1.0"));
+        entries.put("META-INF/maven/g/plugin/pom.xml", PluginFixtures.pom("g", "plugin", "p.A", "v0.2.0"));
+
+        assertEquals("v0.2.0", ContractLinks.declaredContract(jar(dir.resolve("two.jar"), entries)));
+    }
+
+    @Test
+    void a_version_too_long_for_a_number_is_unknown() {
+        assertEquals(ContractLinks.Direction.DIFFERENT, ContractLinks.direction("1.2.99999999999", "v0.3.0"));
+        assertEquals(ContractLinks.Direction.OLDER, ContractLinks.direction("v0.2.1", "99999999999.0.0"));
+    }
+
     /**
      * The user's case of 2026-09-29: an SDK whose plugin extends a contract type Studio has since deleted. The
      * provider cannot even be resolved, so before the fix the line was {@code a plugin — com/…/Gone is not on

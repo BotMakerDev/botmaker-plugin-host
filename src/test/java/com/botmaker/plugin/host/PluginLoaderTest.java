@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -233,6 +234,49 @@ class PluginLoaderTest {
         assertNull(loaded.loader());
         assertEquals(List.of("p.ThrowingPlugin — no display"),
                 loaded.failures().stream().map(PluginLoader.PluginFailure::describe).toList());
+    }
+
+    /** A static field that throws: the first plugin to touch its class gets one error, the next one another. */
+    @Test
+    @Timeout(30)
+    void a_plugin_whose_static_field_throws_is_reported_by_what_it_threw(@TempDir Path dir) throws IOException {
+        String throwing = " { public static final int N = made();"
+                + " static int made() { throw new IllegalStateException(\"no display\"); } ";
+        Path own = declare(compile(dir.resolve("own"), contractPath(), Map.of("p/Own.java",
+                "package p; import com.botmaker.plugin.api.*; public final class Own extends DeclaredPlugin"
+                        + throwing + " public Own() { super(StudioPlugin.declare()); } }")), "own", "p.Own");
+        Path shared = compile(dir.resolve("shared"), null, Map.of("q/Shared.java",
+                "package q; public final class Shared" + throwing + "}"));
+        String touching = " extends com.botmaker.plugin.api.DeclaredPlugin { public %s() {"
+                + " super(com.botmaker.plugin.api.StudioPlugin.declare()); System.identityHashCode(q.Shared.N); } }";
+        Path first = declare(compile(dir.resolve("first"), shared + File.pathSeparator + contractPath(), Map.of(
+                "p/First.java", "package p; public final class First" + touching.formatted("First"))),
+                "first", "p.First");
+        Path second = declare(compile(dir.resolve("second"), shared + File.pathSeparator + contractPath(), Map.of(
+                "p/Second.java", "package p; public final class Second" + touching.formatted("Second"))),
+                "second", "p.Second");
+
+        PluginLoader.Loaded loaded = PluginLoader.openReporting(
+                List.of(own.toString(), first.toString(), second.toString(), shared.toString()));
+
+        assertNull(loaded.loader());
+        List<String> said = loaded.failures().stream().map(PluginLoader.PluginFailure::describe).toList();
+        assertEquals(List.of("p.Own — no display", "p.First — no display"), said.subList(0, 2));
+        assertTrue(said.get(2).startsWith("p.Second — ") && said.get(2).contains("no display"), said.get(2));
+        assertFalse(said.get(2).contains("classpath"), said.get(2));
+    }
+
+    @Test
+    void a_jar_that_cannot_be_opened_is_reported(@TempDir Path dir) throws IOException {
+        Path torn = Files.writeString(dir.resolve("torn.jar"), "half a download");
+        Path other = Files.writeString(dir.resolve("notes.txt"), "no jar");
+
+        PluginLoader.Loaded loaded = PluginLoader.openReporting(List.of(torn.toString(), other.toString()));
+
+        assertNull(loaded.loader());
+        assertEquals(1, loaded.failures().size(), loaded.failures().toString());
+        String said = loaded.failures().getFirst().describe();
+        assertTrue(said.startsWith("torn.jar — torn.jar cannot be opened, so no plugin is read from it: "), said);
     }
 
     // ---- one jar, one plugin ----

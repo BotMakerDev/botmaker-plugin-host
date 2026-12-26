@@ -24,7 +24,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.ServiceConfigurationError;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -60,9 +59,10 @@ import java.util.stream.Stream;
  *
  * <h2>The delegation split is the load-bearing part, and it is not the JDK default</h2>
  *
- * <p>A plain {@link URLClassLoader} is parent-first for everything, which would resolve the plugin class
- * from the host's <em>own</em> compile dependency — the bundled SDK — and defeat the whole point: the
- * pinned SDK is not the bundled SDK. So the split is inverted, in one direction only:
+ * <p>A plain {@link URLClassLoader} is parent-first for everything, which would resolve a library the host and
+ * a plugin both use from the host's <em>own</em> classpath and defeat the whole point: Studio and the core carry
+ * {@code botmaker-shared} and {@code botmaker-session}, at their version, and an SDK pins its own. So the split is
+ * inverted, in one direction only:
  *
  * <ul>
  *   <li><b>parent-first</b> for {@code com.botmaker.plugin.api.**} and the platform namespaces. A contract
@@ -71,17 +71,17 @@ import java.util.stream.Stream;
  *       whose name is identical to the one it was expected to be — the least diagnosable failure available.
  *       This is also why {@code botmaker-studio-api} is {@code provided} in this module's pom: a
  *       transitive second copy of the contract is the one thing that can make that identity false.
- *   <li><b>child-first</b> for everything else, notably {@code com.botmaker.sdk.**}, falling back to the
+ *   <li><b>child-first</b> for everything else, notably {@code com.botmaker.shared.**}, falling back to the
  *       parent when the child has no such class.
  * </ul>
  *
  * <p>Resources follow the same split, so a class and the file it was shipped with come from one side.
  *
- * <p>While a host still declares a compile dependency on the SDK, two SDK class-spaces are live at once —
- * the host's own and this loader's. <b>They must never exchange an SDK type.</b> They do not today: every
- * Studio consumer of a catalog entry reaches it through {@code simpleName()} / {@code qualifiedName()} /
- * {@code offered()}, and nothing compares a {@code Class<?>} across the two. Keeping it that way is a
- * condition of this class working, not a tidiness preference.
+ * <p>So two copies of shared are live at once, the host's and this loader's, and one more of each library for
+ * every loader open. <b>They must never exchange a type of theirs.</b> They do not today: every consumer of a
+ * catalog entry reaches it through {@code simpleName()} / {@code qualifiedName()} / {@code offered()}, and nothing
+ * compares a {@code Class<?>} across the two. Keeping it that way is a condition of this class working, not a
+ * tidiness preference.
  */
 public final class PluginLoader implements Closeable {
 
@@ -133,10 +133,12 @@ public final class PluginLoader implements Closeable {
                         + ", which this Studio has not got";
             }
             if (missing != null) return provider + " — " + missing.getMessage() + " is not on the classpath";
-            // "Provider p.X could not be instantiated" says nothing the provider's name does not: what its
-            // constructor threw is what to fix (2026-10-19).
-            Throwable said = cause instanceof ServiceConfigurationError wrapped && wrapped.getCause() != null
-                    ? wrapped.getCause() : cause;
+            // A static field that threw: the error has no message of its own, and what was thrown is what to fix.
+            Throwable said = cause;
+            while (said instanceof ExceptionInInitializerError && said.getCause() != null) said = said.getCause();
+            if (said instanceof NoClassDefFoundError && said.getCause() instanceof ExceptionInInitializerError first) {
+                said = first;   // the class failed before, for another plugin: the JDK keeps what it threw as words
+            }
             String message = said == null ? "" : said.getMessage();
             return provider + " — "
                     + (message == null || message.isBlank()
@@ -145,7 +147,8 @@ public final class PluginLoader implements Closeable {
         }
 
         /**
-         * The first {@link NoClassDefFoundError} with a message at or under {@code throwable}, or null.
+         * The first {@link NoClassDefFoundError} that names a missing class at or under {@code throwable}, or null.
+         * One whose cause is an {@link ExceptionInInitializerError} names a class that is there and failed before.
          *
          * <p>Bounded and cycle-safe: a cause chain may loop (a {@code Throwable} is allowed to be its own
          * cause), and a plugin that will not load must not cost the host the thread that was reporting it.
@@ -153,7 +156,8 @@ public final class PluginLoader implements Closeable {
         private static NoClassDefFoundError missingClass(Throwable throwable) {
             for (int depth = 0; throwable != null && depth < 8; depth++) {
                 if (throwable instanceof NoClassDefFoundError error
-                        && error.getMessage() != null && !error.getMessage().isBlank()) {
+                        && error.getMessage() != null && !error.getMessage().isBlank()
+                        && !(error.getCause() instanceof ExceptionInInitializerError)) {
                     return error;
                 }
                 Throwable next = throwable.getCause();
@@ -301,10 +305,8 @@ public final class PluginLoader implements Closeable {
             List<PluginPoms.PluginPom> poms = found.poms();
             if (poms.isEmpty()) continue;
             if (poms.size() > 1) {
-                failures.add(new PluginFailure(entry.getFileName().toString(), new IllegalStateException(
-                        "its poms name " + poms.size() + " plugins (" + String.join(", ", poms.stream()
-                                .map(PluginPoms.PluginPom::pluginClass).toList())
-                                + "); one jar is one plugin, so none of them is loaded")));
+                failures.add(new PluginFailure(entry.getFileName().toString(),
+                        new IllegalStateException(PluginPoms.several(poms))));
                 continue;
             }
             PluginPoms.PluginPom pom = poms.getFirst();

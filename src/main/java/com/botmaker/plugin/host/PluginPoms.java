@@ -3,6 +3,7 @@
 
 package com.botmaker.plugin.host;
 
+import org.apache.maven.model.Dependency;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -56,6 +58,9 @@ public final class PluginPoms {
     public static final String FORMERLY = "botmaker.plugin.formerly";
 
     private static final String MAVEN = "META-INF/maven/";
+
+    /** The plugin contract's artifactId; its groupId has changed once, so it is not asked. */
+    private static final String CONTRACT = "botmaker-studio-api";
 
     private PluginPoms() {
     }
@@ -114,8 +119,49 @@ public final class PluginPoms {
     public static Found find(Path entry) {
         List<PluginPom> poms = new ArrayList<>();
         List<String> problems = new ArrayList<>();
-        for (Pom pom : poms(entry)) parse(pom, poms, problems);
+        for (Pom pom : poms(entry, problems)) parse(pom, poms, problems);
         return new Found(poms, problems);
+    }
+
+    /** Why an entry whose poms name several plugins gives none of them. */
+    static String several(List<PluginPom> poms) {
+        return "its poms name " + poms.size() + " plugins (" + String.join(", ", poms.stream()
+                .map(PluginPom::pluginClass).toList()) + "); one jar is one plugin, so none of them is loaded";
+    }
+
+    /**
+     * The plugin contract's version {@code entry}'s poms pin, the plugin's own pom before a library's; null when none
+     * pins a released one.
+     */
+    static String contract(Path entry) {
+        String first = null;
+        for (Pom pom : poms(entry, new ArrayList<>())) {
+            String pin = contract(pom.bytes());
+            if (pin == null) continue;
+            List<PluginPom> named = new ArrayList<>();
+            parse(pom, named, new ArrayList<>());
+            if (!named.isEmpty()) return pin;
+            if (first == null) first = pin;
+        }
+        return first;
+    }
+
+    /** The plugin contract's version {@code pom} pins; null for none, a property or a snapshot. */
+    static String contract(byte[] pom) {
+        Model model;
+        try {
+            model = new MavenXpp3Reader().read(new ByteArrayInputStream(pom), false);
+        } catch (IOException | XmlPullParserException | RuntimeException unreadable) {
+            return null;
+        }
+        List<Dependency> declared = new ArrayList<>(model.getDependencies());
+        if (model.getDependencyManagement() != null) {
+            declared.addAll(model.getDependencyManagement().getDependencies());
+        }
+        return declared.stream().filter(each -> CONTRACT.equals(plain(each.getArtifactId())))
+                .map(each -> plain(each.getVersion()))
+                .filter(version -> !version.isEmpty() && !version.endsWith("-SNAPSHOT"))
+                .findFirst().orElse(null);
     }
 
     /** Every pom in {@code entry} that names a plugin class; empty for a library. */
@@ -196,9 +242,10 @@ public final class PluginPoms {
 
     /**
      * Every {@code META-INF/maven/<g>/<a>/pom.xml} in {@code entry}, or a class directory's module pom. A pom that
-     * cannot be read is skipped on its own; an entry that is not a readable jar or directory has none.
+     * cannot be read is skipped on its own; an entry that is not a readable jar or directory has none, and a
+     * {@code .jar} that cannot be opened is a sentence in {@code problems}.
      */
-    private static List<Pom> poms(Path entry) {
+    private static List<Pom> poms(Path entry, List<String> problems) {
         List<Pom> poms = new ArrayList<>();
         if (entry == null) return poms;
         if (Files.isDirectory(entry)) {
@@ -228,7 +275,10 @@ public final class PluginPoms {
                     }
                 }
             } catch (IOException | RuntimeException notAJar) {
-                // not a readable jar: no poms
+                String name = entry.getFileName().toString();
+                if (name.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+                    problems.add(name + " cannot be opened, so no plugin is read from it: " + notAJar.getMessage());
+                }
             }
         }
         return poms;

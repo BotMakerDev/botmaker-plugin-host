@@ -10,7 +10,6 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -254,41 +253,27 @@ public final class ContractLinks {
         return order < 0 ? Direction.OLDER : order > 0 ? Direction.NEWER : Direction.DIFFERENT;
     }
 
-    /** {@code v1.2.3} or {@code 1.2.3} as three numbers; null for a snapshot or anything else. */
+    /** {@code v1.2.3} or {@code 1.2.3} as three numbers; null for a snapshot, a number past an int or anything else. */
     private static int[] version(String tag) {
         if (tag == null) return null;
         Matcher m = TAG.matcher(tag.trim());
         if (!m.matches()) return null;
-        return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))};
+        try {
+            return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))};
+        } catch (NumberFormatException tooLong) {
+            return null;
+        }
     }
 
     private static final Pattern TAG = Pattern.compile("v?(\\d+)\\.(\\d+)\\.(\\d+)");
 
-    private static final Pattern CONTRACT_PIN = Pattern.compile(
-            "<artifactId>botmaker-studio-api</artifactId>\\s*<version>([^<]+)</version>");
-
     /**
      * The contract tag {@code entry}'s published pom pins, or null. Every released module's pom is flattened, so
      * the jar's {@code META-INF/maven/…/pom.xml} carries the tag the release injected, not the property; a class
-     * directory carries no pom and answers null.
+     * directory was not released and answers null. Read by {@link PluginPoms}, as every pom is.
      */
     public static String declaredContract(Path entry) {
-        if (entry == null || !Files.isRegularFile(entry)) return null;
-        try (ZipFile zip = new ZipFile(entry.toFile())) {
-            Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry each = entries.nextElement();
-                String name = each.getName();
-                if (!name.startsWith("META-INF/maven/") || !name.endsWith("/pom.xml")) continue;
-                try (InputStream in = zip.getInputStream(each)) {
-                    String pin = contractPin(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-                    if (pin != null) return pin;
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
-        return null;
+        return entry == null || !Files.isRegularFile(entry) ? null : PluginPoms.contract(entry);
     }
 
     private static volatile String hostContract;
@@ -303,19 +288,12 @@ public final class ContractLinks {
         String found = null;
         try (InputStream in = ContractLinks.class.getResourceAsStream(
                 "/META-INF/maven/com.github.BotMakerDev/botmaker-plugin-host/pom.xml")) {
-            if (in != null) found = contractPin(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            if (in != null) found = PluginPoms.contract(in.readAllBytes());
         } catch (IOException e) {
             found = null;
         }
         hostContract = found == null ? "" : found;
         return found;
-    }
-
-    private static String contractPin(String pom) {
-        Matcher m = CONTRACT_PIN.matcher(pom);
-        if (!m.find()) return null;
-        String pin = m.group(1).trim();
-        return pin.startsWith("${") || pin.endsWith("-SNAPSHOT") ? null : pin;
     }
 
     /**

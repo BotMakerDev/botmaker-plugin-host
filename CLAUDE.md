@@ -13,8 +13,14 @@ against, and `../docs/refactor/24-plugin-platform.md` for why any of it exists.
 setting `botmaker.plugin` makes the entry a plugin, with that pom's coordinate (`PluginCoordinate`) as its id and
 `<name>` as its name. `PluginLoader` refuses an entry whose poms name two, a second entry with one coordinate, a
 contract mismatch, and a named class that is not the entry's own `public final` direct `DeclaredPlugin`
-subclass; each plugin comes back as a `LoadedPlugin` (coordinate, name, jar, instance). No services file, no
-`ServiceLoader`, nothing printed.
+subclass; each plugin comes back as a `LoadedPlugin` (coordinate, name, jar, instance). A `.jar` that cannot be
+opened is a problem too. No services file, no `ServiceLoader`, nothing printed. `ClasspathGrammar` keeps the same
+one-plugin rule for a run's values, and prints what it leaves out, once, as a run has no window. The core's
+`BotPlugins`, which hands a run its channels, does not keep it yet: it takes each plugin of such a jar.
+
+`ValuesFolder` is where a plugin's values of this PC are: the folder, its holder classes, its lock file and BotMaker's
+older groupId. `RunHostFolders` reads and writes there under the lock; a layout change is made in `ValuesFolder` and,
+until the core uses it too, in the core's `HostValues`, `HostProject` and `HostFolders.canonical`.
 
 `ClasspathSnapshot` (2026-11-30, plan `../docs/superpowers/plans/2026-11-30-core-coexistence.md` phase 3) copies a
 classpath's class folders and `-SNAPSHOT` jars for a process to run from, so a build under it leaves it whole: the
@@ -92,10 +98,11 @@ are `ContractLinks.HOST_PACKAGES`, one list with what the link check judges.
 third-party `javafxsupport.*` — is silently taken from the host. `PluginLoaderTest` holds that case
 specifically, because it is the kind of bug that produces a working build and a wrong answer.
 
-**Two SDK class-spaces are live at once** while a host also declares a compile dependency on the SDK: the
-host's own and the loader's. They must never exchange an SDK type. Studio does not today — every consumer of
-a catalog entry reaches it through `simpleName()` / `qualifiedName()` / `offered()` and nothing compares a
-`Class<?>` across the two. That is a condition of this class working, not a preference.
+**Two copies of `botmaker-shared` are live at once**: the host's own (Studio and the core carry shared and
+session, and no SDK) and the loader's, at the version the project's SDK pins. They must never exchange a type of
+theirs. No host does today — every consumer of a catalog entry reaches it through `simpleName()` /
+`qualifiedName()` / `offered()` and nothing compares a `Class<?>` across the two. That is a condition of this class
+working, not a preference.
 
 ## Why `botmaker-studio-api` is `provided`
 
@@ -106,7 +113,7 @@ one thing that can make that false. So this module refuses to supply one, and a 
 ## Building
 
 ```bash
-mvn test        # PluginLoaderTest, PluginPomsTest, FilledTypesTest, ContractLinksTest; a fixture that fails to compile fails the test
+mvn test        # a test class is named after the class it holds; CallSchemaTest holds the contract's; a fixture that fails to compile fails the test
 mvn install     # com.github.BotMakerDev:botmaker-plugin-host at the pom's main -SNAPSHOT
 ```
 
