@@ -27,8 +27,9 @@ open a held folder's lock. It is JDK only, as the starters call it.
 Beside those: `PluginLoader`; `FilledTypes`, the values a plugin's palette steps fill (a plugin's palette itself is
 its `catalog()`, read from its steps; `Palettes`, which scanned a jar for `@Palette`, went on 2026-12-19 with the
 annotations); and `ContractLinks` (2026-09-28), which reads a plugin entry's
-constant pools and resolves every reference reaching the contract against the host's own contract class
-files, so `PluginLoader` refuses a plugin built for a newer Studio at load, naming what it needs, instead of it
+constant pools and resolves every reference reaching the contract or bot-api (`HOST_PACKAGES`) against the host's own
+class files, and holds each concrete class and lambda against the abstract contract methods it must supply, so
+`PluginLoader` refuses a plugin built for a newer Studio at load, naming what it needs, instead of it
 failing with `NoSuchMethodError` at first use (`../docs/refactor/25-compatibility.md` §1). It follows
 references through the plugin's own supertypes, because javac writes an inherited call against the calling
 class; it reads the contract as bytes and never reflects on it, because a contract signature names JavaFX and a
@@ -83,8 +84,9 @@ with; no natives, and none of its types leaves `PluginPoms`). Not the SDK, not S
 
 ## The delegation split, and the thing that will bite
 
-Parent-first for `com.botmaker.plugin.api.`, `java.`, `javax.`, `javafx.`, `jdk.`, `sun.`; child-first for
-everything else with a parent fallback.
+Parent-first for `com.botmaker.plugin.api.`, `com.botmaker.bot.`, `java.`, `javax.`, `javafx.`, `jdk.`, `sun.`; child-first
+for everything else with a parent fallback. Resources follow the same split. The first two, the contract and bot-api,
+are `ContractLinks.HOST_PACKAGES`, one list with what the link check judges.
 
 **Every prefix ends in a dot, and that is not cosmetic.** Without it `com.botmaker.plugin.apix.*` — or a
 third-party `javafxsupport.*` — is silently taken from the host. `PluginLoaderTest` holds that case

@@ -5,6 +5,23 @@ All notable changes to `botmaker-plugin-host`.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this module uses
 [semantic versioning](https://semver.org/). `release.sh` refuses to cut a version with no section here.
 
+## [Unreleased]
+
+### Changed
+
+- `ContractLinks.Link` says what a link is by its `kind` (`ContractLinks.Kind`), in place of `field`.
+
+### Fixed
+
+- A plugin reads the files its own jars carry before the host's of the same name, as it already ran its own classes.
+  The contract's and bot-api's still come from the host.
+- A plugin that uses a bot-api class or member this Studio lacks is refused when it loads, with the name, as for the
+  plugin contract.
+- A plugin that does not supply a method this Studio's contract asks for is refused when it loads, with the name: a
+  class without the method, or a lambda written for another one. A class with a supertype that cannot be read is not
+  judged.
+- The link check finds a member a JDK class inherits from any interface above it.
+
 ## [0.17.1] — 2026-12-23
 
 ### Changed

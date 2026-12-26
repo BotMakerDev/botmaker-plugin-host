@@ -8,8 +8,12 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -131,6 +135,37 @@ class PluginLoaderTest {
         assertThrows(ClassNotFoundException.class, () -> classes0.loadClass("com.botmaker.plugin.host.ContractLinks"));
     }
 
+    /** A plugin's class reads the file its own jar carries, as it runs its own jar's copy of the class. */
+    @Test
+    void a_file_on_both_sides_is_the_plugins_but_for_the_contracts(@TempDir Path dir) throws Exception {
+        String shared = "com/botmaker/plugin/host/PluginLoaderTest.class";
+        String contract = "com/botmaker/plugin/api/StudioPlugin.class";
+        Path classes = declare(compile(dir, contractPath(), Map.ofEntries(plugin("Good"))), "good", "p.Good");
+        for (String name : List.of(shared, contract)) {
+            Path file = classes.resolve(name);
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, "the plugin's");
+        }
+
+        PluginLoader loader = PluginLoader.open(List.of(classes.toString()));
+        assertNotNull(loader);
+        ClassLoader plugins = loader.classLoader();
+        URL own = classes.resolve(shared).toUri().toURL();
+        URL hosts = PluginLoader.class.getClassLoader().getResource(shared);
+        assertEquals(own, plugins.getResource(shared));
+        assertEquals(List.of(own, hosts), Collections.list(plugins.getResources(shared)));
+        try (InputStream in = plugins.getResourceAsStream(shared)) {
+            assertEquals("the plugin's", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        assertEquals(PluginLoader.class.getClassLoader().getResource(contract), plugins.getResource(contract));
+        assertEquals(PluginLoader.class.getClassLoader().getResource("org/junit/jupiter/api/Test.class"),
+                plugins.getResource("org/junit/jupiter/api/Test.class"), "what the jars lack the host answers");
+
+        loader.close();
+        assertNull(plugins.getResource(shared), "closed, it hands out none of the host's copies");
+        assertFalse(plugins.getResources(shared).hasMoreElements());
+    }
+
     @Test
     void a_plugin_loaded_from_a_copy_answers_its_original_jar(@TempDir Path dir) throws IOException {
         Path classes = declare(compile(dir, contractPath(), Map.ofEntries(plugin("Good"))), "good", "p.Good");
@@ -155,6 +190,14 @@ class PluginLoaderTest {
         assertNull(loaded.loader());
         assertEquals(List.of("p.BrokenPlugin — p/Helper is not on the classpath"),
                 loaded.failures().stream().map(PluginLoader.PluginFailure::describe).toList());
+    }
+
+    @Test
+    void a_class_the_host_answers_for_and_lacks_names_the_other_studio() {
+        for (String gone : List.of("com/botmaker/plugin/api/Gone", "com/botmaker/bot/params/Gone")) {
+            assertEquals("p.Old — built for a different Studio: it uses Gone, which this Studio has not got",
+                    new PluginLoader.PluginFailure("p.Old", new NoClassDefFoundError(gone)).describe());
+        }
     }
 
     // ---- one broken plugin costs only itself ----

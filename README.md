@@ -24,7 +24,7 @@ thing that can make that false.
 |---|---|
 | `PluginPoms` | which plugin an entry declares: the one `META-INF/maven/<g>/<a>/pom.xml` setting `botmaker.plugin`, its coordinate and `<name>`, read as bytes |
 | `PluginLoader` | one `URLClassLoader` over the project's resolved classpath, constructing the class each declaring pom names |
-| `ContractLinks` | what a plugin's compiled classes link in the contract that the host's contract lacks, and which side is behind |
+| `ContractLinks` | what a plugin's compiled classes link in the contract or bot-api that the host's lacks, what the host's contract asks of them that they do not supply, and which side is behind |
 | `FilledTypes` | the values a plugin's bot fills in: its palette's `fills` steps, each checked |
 
 ## Using it

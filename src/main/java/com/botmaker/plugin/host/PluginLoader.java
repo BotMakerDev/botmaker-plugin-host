@@ -18,12 +18,15 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceConfigurationError;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The plugins on <em>one project's</em> resolved classpath, loaded from that project's own jars.
@@ -72,6 +75,8 @@ import java.util.Set;
  *       parent when the child has no such class.
  * </ul>
  *
+ * <p>Resources follow the same split, so a class and the file it was shipped with come from one side.
+ *
  * <p>While a host still declares a compile dependency on the SDK, two SDK class-spaces are live at once —
  * the host's own and this loader's. <b>They must never exchange an SDK type.</b> They do not today: every
  * Studio consumer of a catalog entry reaches it through {@code simpleName()} / {@code qualifiedName()} /
@@ -81,14 +86,12 @@ import java.util.Set;
 public final class PluginLoader implements Closeable {
 
     /**
-     * Namespaces the parent answers first. The contract is here for the identity reason above, and bot-api
-     * ({@code com.botmaker.bot.}, 2026-11-29), which the contract depends on and whose {@code @Param} and
-     * {@code Pool} a plugin reads off a bot, for the same one; the platform three are here because a child copy of
-     * {@code java.**} is either impossible or a disaster, and because a plugin bundling its own JavaFX would
-     * otherwise get a second toolkit in a process that has one.
+     * Namespaces the parent answers first. {@link ContractLinks#HOST_PACKAGES} are here for the identity reason
+     * above; the platform's are here because a child copy of {@code java.**} is either impossible or a disaster, and
+     * because a plugin bundling its own JavaFX would otherwise get a second toolkit in a process that has one.
      */
-    private static final List<String> PARENT_FIRST =
-            List.of("com.botmaker.plugin.api.", "com.botmaker.bot.", "java.", "javax.", "javafx.", "jdk.", "sun.");
+    private static final List<String> PARENT_FIRST = Stream.concat(ContractLinks.HOST_PACKAGES.stream(),
+            Stream.of("java.", "javax.", "javafx.", "jdk.", "sun.")).toList();
 
     private final URLClassLoader loader;
     private final List<LoadedPlugin> plugins;
@@ -122,8 +125,8 @@ public final class PluginLoader implements Closeable {
          */
         public String describe() {
             NoClassDefFoundError missing = missingClass(cause);
-            if (missing != null && missing.getMessage().startsWith(ContractLinks.CONTRACT)) {
-                // A contract class the host has not got: something on the classpath was built for another
+            if (missing != null && ContractLinks.hostAnswers(missing.getMessage())) {
+                // A class of the contract or bot-api the host has not got: something on the classpath was built for another
                 // Studio, which is what to fix — not a jar to put back.
                 return provider + " — built for a different Studio: it uses "
                         + missing.getMessage().substring(missing.getMessage().lastIndexOf('/') + 1)
@@ -423,6 +426,23 @@ public final class PluginLoader implements Closeable {
                 if (resolve) resolveClass(loaded);
                 return loaded;
             }
+        }
+
+        /** The plugins' jars first, as for a class: a class reads the file its own jar carries. */
+        @Override
+        public URL getResource(String name) {
+            if (parentFirst(name.replace('/', '.'))) return super.getResource(name);
+            URL own = findResource(name);
+            // Closed, it hands out none of the host's copies, for the reason findAnywhere gives.
+            return own != null || closed ? own : super.getResource(name);
+        }
+
+        @Override
+        public Enumeration<URL> getResources(String name) throws IOException {
+            if (parentFirst(name.replace('/', '.'))) return super.getResources(name);
+            List<URL> found = new ArrayList<>(Collections.list(findResources(name)));
+            if (!closed) found.addAll(Collections.list(getParent().getResources(name)));
+            return Collections.enumeration(found);
         }
 
         private Class<?> findAnywhere(String name) throws ClassNotFoundException {

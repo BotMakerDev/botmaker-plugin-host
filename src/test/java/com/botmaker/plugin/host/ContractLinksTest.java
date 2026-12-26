@@ -9,12 +9,16 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
+import java.io.File;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -97,6 +101,97 @@ class ContractLinksTest {
         assertEquals(List.of(), ContractLinks.missing(classes, CONTRACT));
     }
 
+    // ---- bot-api, which the host answers for too ----
+
+    @Test
+    void a_bot_api_member_this_host_lacks_is_missing(@TempDir Path dir) throws IOException {
+        Path classes = compileAgainstStub(dir, Map.of(
+                "com/botmaker/bot/params/Params.java",
+                "package com.botmaker.bot.params; public final class Params { public static void later() {} }",
+                "com/botmaker/bot/params/Soon.java",
+                "package com.botmaker.bot.params; public final class Soon { public static void soon() {} }"),
+                Map.of("p/Uses.java",
+                        "package p; import com.botmaker.bot.params.*; public final class Uses {"
+                                + " void use() { Params.later(); Soon.soon(); } }"));
+
+        assertEquals(Set.of("Params.later(…)", "Soon", "Soon.soon(…)"),
+                Set.copyOf(described(ContractLinks.missing(classes, CONTRACT))));
+    }
+
+    // ---- what the contract asks a plugin to supply ----
+
+    @Test
+    void a_holder_without_a_method_this_contract_asks_for_is_refused(@TempDir Path dir) throws IOException {
+        Path classes = compileAgainstStub(dir, Map.of(
+                "com/botmaker/plugin/api/ToolbarHolder.java",
+                "package com.botmaker.plugin.api; public interface ToolbarHolder { }"),
+                Map.of("p/Buttons.java",
+                        "package p; public final class Buttons implements com.botmaker.plugin.api.ToolbarHolder { }"));
+
+        List<ContractLinks.Link> missing = ContractLinks.missing(classes, CONTRACT);
+
+        assertEquals(List.of("ToolbarHolder.toolbar(…)"), described(missing));
+        assertEquals("built for a different Studio: it lacks ToolbarHolder.toolbar(…), which this Studio asks for",
+                ContractLinks.mismatch(classes, missing).getMessage());
+    }
+
+    @Test
+    void a_lambda_written_for_another_method_is_refused(@TempDir Path dir) throws IOException {
+        Path classes = compileAgainstStub(dir, Map.of(
+                "com/botmaker/plugin/api/ToolbarHolder.java",
+                "package com.botmaker.plugin.api; public interface ToolbarHolder { java.util.List<Object> buttons(); }"),
+                Map.of("p/Buttons.java",
+                        "package p; public final class Buttons {"
+                                + " Object make() { com.botmaker.plugin.api.ToolbarHolder h = () -> null; return h; } }"));
+
+        assertEquals(List.of("ToolbarHolder.toolbar(…)"), described(ContractLinks.missing(classes, CONTRACT)));
+    }
+
+    /** Each way a method can be supplied: itself, a base class of its own, a default, the JDK, a lambda. */
+    @Test
+    void a_method_supplied_anywhere_above_is_not_missing(@TempDir Path dir) throws IOException {
+        // javac refuses a class whose JDK default meets an abstract method; the JVM runs one an older contract let by.
+        Path before = compile(dir.resolve("before"), null, Map.of("com/botmaker/plugin/api/Streams.java",
+                "package com.botmaker.plugin.api; public interface Streams { }"));
+        Path host = compile(dir.resolve("host"), null, Map.of(
+                "com/botmaker/plugin/api/Asked.java",
+                "package com.botmaker.plugin.api; public interface Asked { String name(); }",
+                "com/botmaker/plugin/api/Streams.java",
+                "package com.botmaker.plugin.api; public interface Streams {"
+                        + " java.util.stream.Stream<String> stream(); String toString(); }",
+                "com/botmaker/plugin/api/Given.java",
+                "package com.botmaker.plugin.api; public interface Given extends Asked {"
+                        + " default String name() { return \"given\"; } }"));
+        Path classes = compile(dir.resolve("plugin"), before + File.pathSeparator + host, Map.of("p/All.java",
+                "package p; import com.botmaker.plugin.api.*;"
+                        + " final class Itself implements Asked { public String name() { return \"\"; } }"
+                        + " abstract class Base { public String name() { return \"\"; } }"
+                        + " final class ByBase extends Base implements Asked { }"
+                        + " abstract class Partly implements Asked { }"
+                        + " final class ByDefault implements Given { }"
+                        + " enum ByEnum implements Asked { ONE }"
+                        + " final class ByJdk extends java.util.ArrayList<String> implements Streams { }"
+                        + " final class Lambdas { Asked plain = () -> \"\";"
+                        + " Object both = (Asked & java.io.Serializable) () -> \"\"; }"));
+
+        try (URLClassLoader contract = new URLClassLoader(new URL[]{host.toUri().toURL()}, null)) {
+            assertEquals(List.of(), described(ContractLinks.missing(classes, contract)));
+        }
+    }
+
+    @Test
+    void a_class_above_which_something_cannot_be_read_is_not_judged(@TempDir Path dir) throws IOException {
+        Path stub = compile(dir.resolve("stub"), null, Map.of(
+                "com/botmaker/plugin/api/ToolbarHolder.java",
+                "package com.botmaker.plugin.api; public interface ToolbarHolder { }",
+                "lib/Base.java", "package lib; public abstract class Base { }"));
+        Path classes = compile(dir.resolve("plugin"), stub.toString(), Map.of("p/Buttons.java",
+                "package p; public final class Buttons extends lib.Base"
+                        + " implements com.botmaker.plugin.api.ToolbarHolder { }"));
+
+        assertEquals(List.of(), described(ContractLinks.missing(classes, CONTRACT)));
+    }
+
     @Test
     void the_loader_refuses_the_newer_plugin_and_says_what_it_needs(@TempDir Path dir) throws IOException {
         Path classes = compileAgainstStub(dir, Map.of(
@@ -152,7 +247,7 @@ class ContractLinksTest {
                 "com/botmaker/plugin/api/Gone.java",
                 "package com.botmaker.plugin.api; public abstract class Gone extends DeclaredPlugin {"
                         + " protected Gone() { super(StudioPlugin.declare()); } }"));
-        Path classes = compile(dir.resolve("plugin"), stub + java.io.File.pathSeparator + contractPath(), Map.of(
+        Path classes = compile(dir.resolve("plugin"), stub + File.pathSeparator + contractPath(), Map.of(
                 "p/Old.java",
                 "package p; public final class Old extends com.botmaker.plugin.api.Gone { }"));
         Map<String, String> entries = new java.util.HashMap<>();
@@ -174,6 +269,10 @@ class ContractLinksTest {
     }
 
     // ---- fixtures ----
+
+    private static List<String> described(List<ContractLinks.Link> links) {
+        return links.stream().map(ContractLinks.Link::describe).toList();
+    }
 
     /** Compiles {@code stub} alone, then {@code plugin} against it, and answers the plugin's classes. */
     private static Path compileAgainstStub(Path dir, Map<String, String> stub, Map<String, String> plugin)
