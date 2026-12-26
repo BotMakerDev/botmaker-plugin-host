@@ -15,12 +15,12 @@ setting `botmaker.plugin` makes the entry a plugin, with that pom's coordinate (
 contract mismatch, and a named class that is not the entry's own `public final` direct `DeclaredPlugin`
 subclass; each plugin comes back as a `LoadedPlugin` (coordinate, name, jar, instance). A `.jar` that cannot be
 opened is a problem too. No services file, no `ServiceLoader`, nothing printed. `ClasspathGrammar` keeps the same
-one-plugin rule for a run's values, and prints what it leaves out, once, as a run has no window. The core's
-`BotPlugins`, which hands a run its channels, does not keep it yet: it takes each plugin of such a jar.
+one-plugin rule for a run's values, and prints what it leaves out, once, as a run has no window; so does the core's
+`BotPlugins`, which hands a run its channels.
 
 `ValuesFolder` is where a plugin's values of this PC are: the folder, its holder classes, its lock file and BotMaker's
-older groupId. `RunHostFolders` reads and writes there under the lock; a layout change is made in `ValuesFolder` and,
-until the core uses it too, in the core's `HostValues`, `HostProject` and `HostFolders.canonical`.
+older groupId. `RunHostFolders` and the core's `HostValues` read and write there under the lock; a layout change is
+made in `ValuesFolder` alone.
 
 `ClasspathSnapshot` (2026-11-30, plan `../docs/superpowers/plans/2026-11-30-core-coexistence.md` phase 3) copies a
 classpath's class folders and `-SNAPSHOT` jars for a process to run from, so a build under it leaves it whole: the

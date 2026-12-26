@@ -9,8 +9,8 @@ import java.nio.file.Path;
 
 /**
  * Where one plugin's values of this PC are kept: {@code plugins/<group>/<artifact>/} under the host's config root, its
- * holder classes in {@code src/main/java/<group>/<artifact>/} below it, each part {@link PluginState#part}. A
- * run reads and writes the classes there. The core, which makes the folder, still has its own copy of this layout.
+ * holder classes in {@code src/main/java/<group>/<artifact>/} below it, each part {@link PluginState#part}. The
+ * core makes the folder and a run reads and writes the classes there, both by this layout.
  *
  * @param plugin the plugin, as {@link #canonical} names it
  * @param folder its folder
