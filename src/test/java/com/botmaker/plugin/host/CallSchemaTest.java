@@ -12,6 +12,9 @@ import com.botmaker.plugin.host.exprs.Pad;
 import com.botmaker.plugin.host.exprs.Slot;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -137,6 +140,33 @@ class CallSchemaTest {
         Expr<Pad> tapped = wrong.set(pad("Pad.of(Nodes.A).glow()"), Pad::gesture, Expr.of("tap"));
         assertEquals("Pad.of(Nodes.A).glow().gesture(\"tap\")", Exprs.write(tapped));
         assertEquals(Pad.of(Nodes.A).glow().gesture("tap"), tapped.value());
+    }
+
+    @Test
+    void aVarargsCallIsCheckedWhateverItsNumberOfElements() {
+        Ref.Of2<Pad, String[], Pad> gestures = Pad::gestures;
+        // A wrong fact again: only a check that ran the call finds the glow lost, and appends.
+        CallSchema<Pad> wrong = CallSchema.of(Pad.class).exclusive(gestures, GLOW);
+        for (List<String> each : List.of(List.of("a"), List.<String>of(), List.of("a", "b", "c", "d", "e", "f"))) {
+            Expr<Pad> set = wrong.set(pad("Pad.of(Nodes.A).glow()"), gestures, each.stream().map(Expr::of).toList());
+            assertEquals("Pad.of(Nodes.A).glow().gestures(" + each.stream().map(one -> '"' + one + '"')
+                    .collect(Collectors.joining(", ")) + ")", Exprs.write(set));
+            assertEquals(Pad.of(Nodes.A).glow().gestures(each.toArray(String[]::new)), set.value());
+        }
+    }
+
+    @Test
+    void aVarargsCallTakesItsElementsAsOneArrayToo() {
+        Ref.Of2<Pad, String[], Pad> gestures = Pad::gestures;
+        Expr<String[]> both = Expr.of(new String[]{"a", "b"});
+        assertEquals(Pad.of(Nodes.A).gestures("a", "b"), PADS.set(pad("Pad.of(Nodes.A)"), gestures, both).value());
+    }
+
+    @Test
+    void aCallThatThrowsThrowsItsOwnException() {
+        Ref.Of2<Pad, Integer, Pad> dim = Pad::dim;
+        assertEquals("no dimmer than 0", assertThrows(IllegalArgumentException.class,
+                () -> PADS.set(pad("Pad.of(Nodes.A)"), dim, Expr.of(-1))).getMessage());
     }
 
     @Test

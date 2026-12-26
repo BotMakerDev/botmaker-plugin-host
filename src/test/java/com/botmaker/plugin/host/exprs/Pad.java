@@ -23,6 +23,11 @@ public record Pad(Nodes at, String gesture, int hold, Nodes onto, int dragTime, 
         return new Pad(at, gesture, 0, null, 0, wasTried, glows, shining);
     }
 
+    /** Several gestures, one after the other: the varargs call. */
+    public Pad gestures(String... each) {
+        return gesture(String.join(" then ", each));
+    }
+
     public Pad hold(int seconds) {
         return new Pad(at, null, seconds, null, 0, wasTried, glows, shining);
     }
@@ -33,6 +38,12 @@ public record Pad(Nodes at, String gesture, int hold, Nodes onto, int dragTime, 
 
     public Pad dragTime(int seconds) {
         return new Pad(at, gesture, hold, onto, seconds, wasTried, glows, shining);
+    }
+
+    /** A light turned down, never below none: a call that refuses its argument. */
+    public Pad dim(int level) {
+        if (level < 0) throw new IllegalArgumentException("no dimmer than 0");
+        return level == 0 ? dark() : lit();
     }
 
     @Override
