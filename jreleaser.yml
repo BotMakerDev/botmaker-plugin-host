@@ -1,8 +1,8 @@
 # JReleaser — what ONE release of this repository looks like.
 #
-# The split with the umbrella's release.sh is the whole design:
+# The split with sluice is the whole design:
 #
-#   * release.sh knows the CONSTELLATION — which of the nine repositories changed, what each one's next
+#   * sluice knows the CONSTELLATION — which repositories changed, what each one's next
 #     version is, the order the tags go out in, and which upstream ref each downstream pins. Nothing in
 #     JReleaser can express that: its unit of work is one repository, one version, one release.
 #   * this file knows what a release IS — the tag, the GitHub Release, and the notes on it.
@@ -47,7 +47,7 @@ release:
     name: botmaker-plugin-host
     tagName: 'v{{projectVersion}}'
     releaseName: 'v{{projectVersion}}'
-    # release.sh created and pushed the tag, and that push is what started the workflow running this —
+    # sluice created and pushed the tag, and that push is what started the workflow running this —
     # so there is nothing left to tag. Keeping the tag on the umbrella's side is deliberate: the tag is
     # what orders a cross-module release and triggers every downstream CI job, and that ordering is the
     # one thing JReleaser has no way to express.
@@ -61,8 +61,8 @@ release:
       sections:
         - ASSETS
     # The CHANGELOG.md section for exactly this version, written here by the workflow's `notes` step
-    # through tools/changelog-section.sh — the SAME script the umbrella's release.sh calls to gate the
-    # release (check_changelog). One extractor, two readers in two repositories: a release whose notes
+    # through tools/changelog-section.sh — the SAME script sluice calls to gate the
+    # release. One extractor, two readers in two repositories: a release whose notes
     # come from a different rule than the one that gated it can pass the gate and publish something
     # else. `external` is taken verbatim, so the changelog stays written by a person — JReleaser carries
     # it rather than composing one out of commit subjects.

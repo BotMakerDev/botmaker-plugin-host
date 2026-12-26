@@ -70,13 +70,13 @@ jobs:
       - name: Build and test
         run: mvn -B verify
 
-  # The GitHub Release, published by JReleaser from the tag the umbrella's release.sh pushed.
+  # The GitHub Release, published by JReleaser from the tag sluice pushed.
   #
   # It runs HERE and not from the umbrella working copy for a measured reason, recorded in jreleaser.yml:
   # in a submodule checkout `.git` is a FILE (`gitdir: ../.git/modules/<mod>`) and JReleaser's JGit reports
   # "repository not found", while --git-root-search gets past it only by resolving the UMBRELLA repository.
-  # A CI checkout is standalone, so neither problem exists. The tag itself stays release.sh's, because tag
-  # ORDER across the nine repositories is the one thing JReleaser has no way to express.
+  # A CI checkout is standalone, so neither problem exists. The tag itself stays sluice's, because tag
+  # ORDER across the repositories is the one thing JReleaser has no way to express.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -88,10 +88,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The SAME script release.sh calls to gate this release (check_changelog). One extractor, two readers
+      # The SAME script sluice calls to gate this release. One extractor, two readers
       # in two repositories: a release whose notes come from a different rule than the one that gated it can
       # pass the gate and then publish something else. A missing section exits non-zero and fails the job,
-      # which is the right outcome — release.sh should already have refused it.
+      # which is the right outcome — sluice should already have refused it.
       - name: Extract the changelog section
         run: |
           version="${GITHUB_REF_NAME#v}"
